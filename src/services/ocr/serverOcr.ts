@@ -10,9 +10,6 @@ export interface ServerOcrResult {
   confidence: number
 }
 
-/** True when the app is configured to read documents with the PaddleOCR service instead of the browser. */
-export const isServerOcrEnabled = import.meta.env.VITE_OCR_ENGINE === 'paddle'
-
 /** Downscales to a sensible upload size; phone photos can be 10MB+. */
 async function compressForUpload(dataUrl: string): Promise<string> {
   const img = await loadImage(dataUrl)
@@ -24,7 +21,7 @@ async function compressForUpload(dataUrl: string): Promise<string> {
   return canvas.toDataURL('image/jpeg', UPLOAD_JPEG_QUALITY)
 }
 
-/** Sends the photo to the API, which forwards it to PaddleOCR. Throws on any failure so callers can fall back. */
+/** Sends the photo to the API, which forwards it to Azure Document Intelligence. Throws on any failure. */
 export async function recognizeOnServer(imageDataUrl: string): Promise<ServerOcrResult> {
   const sessionId = useSessionStore.getState().sessionId
   if (!sessionId) throw new Error('No session for server OCR')

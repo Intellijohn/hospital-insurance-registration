@@ -1,6 +1,6 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js'
 import { prepareImage, type PreparedImage } from '@/services/ocr/imagePreprocess'
-import { isServerOcrEnabled, recognizeOnServer } from '@/services/ocr/serverOcr'
+import { recognizeOnServer } from '@/services/ocr/serverOcr'
 
 export type OcrLayout = 'card' | 'page'
 
@@ -56,7 +56,8 @@ async function recognizeWith(
 }
 
 /**
- * Runs client-side OCR (Tesseract.js). The photo is first cleaned up (grayscale, contrast stretch,
+ * Reads the photo with Azure Document Intelligence (via the API) and falls back to client-side Tesseract.js if that
+ * fails. For the fallback the photo is first cleaned up (grayscale, contrast stretch,
  * local thresholding). Cards/IDs are read as one text block; if confidence is still low a
  * second pass on the plain grayscale image in sparse-text mode is tried and the better result kept.
  * Only one recognition runs at a time in this app, so the module-level progress listener is safe.
@@ -66,16 +67,14 @@ export async function recognizeDocumentText(
   onProgress?: (percent: number) => void,
   layout: OcrLayout = 'card',
 ): Promise<OcrResult> {
-  if (isServerOcrEnabled) {
-    try {
-      const server = await recognizeOnServer(imageDataUrl)
-      // Sharpness still comes from the local preprocessing so the blur check behaves the same.
-      const sharpness = await preparedFor(imageDataUrl, layout).then((p) => p.sharpness).catch(() => undefined)
-      onProgress?.(100)
-      return { ...server, sharpness }
-    } catch {
-      // Service down or offline: fall through to in-browser Tesseract.
-    }
+  try {
+    const server = await recognizeOnServer(imageDataUrl)
+    // Sharpness still comes from the local preprocessing so the blur check behaves the same.
+    const sharpness = await preparedFor(imageDataUrl, layout).then((p) => p.sharpness).catch(() => undefined)
+    onProgress?.(100)
+    return { ...server, sharpness }
+  } catch {
+    // Azure unreachable or failed: fall through to in-browser Tesseract.
   }
 
   const worker = await getWorker()
