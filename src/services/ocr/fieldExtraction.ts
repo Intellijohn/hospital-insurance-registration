@@ -138,6 +138,13 @@ function removeParentReference(body: string, markerAlreadyConsumed: boolean): st
   const hasMarker = markerAlreadyConsumed || marker.test(body)
   const withoutMarker = markerAlreadyConsumed ? body : body.replace(marker, '')
   if (!hasMarker) return body
+  // OCR sometimes reads the comma after the name as a period ("Biju T P. Thachakkaraparambil,"). When the text before
+  // that period contains a full word (so it is "Biju T P", not a leading initial as in "K. Radhakrishnan" or
+  // "T. K. Raman") and a long capitalised word follows, the period ends the name, so the house name isn't swallowed.
+  // A surname after a trailing initial ("Raman K. Radhakrishnan,") is indistinguishable and stays in the address;
+  // keeping a stray name fragment is preferable to losing the house name.
+  const periodEnd = /^(?:[^,]{0,60}?\b[A-Za-z]{3,}\b[^,.]{0,40})\.\s+(?=[A-Z][A-Za-z]{7,})/.exec(withoutMarker)
+  if (periodEnd) return withoutMarker.slice(periodEnd[0].length)
   const name = /^[^,]{1,60},\s*/.exec(withoutMarker)
   return name ? withoutMarker.slice(name[0].length) : withoutMarker
 }
@@ -176,6 +183,7 @@ function matchAddress(text: string): string | undefined {
   if (!rawBody) return undefined
   const body = removeParentReference(rawBody, labelled !== undefined && start === relation)
   return cleanAddressTokens(body.replace(/[^\x20-\x7E]+/g, ' '))
+    .replace(/\b(P\.? ?O)\.(?=\s+[A-Z])/g, '$1,') // post office, the comma after it is often read as a period
     .replace(/\s*,\s*/g, ', ')
     .replace(/,\s*-/g, ' -')
     .replace(/\s{2,}/g, ' ')
