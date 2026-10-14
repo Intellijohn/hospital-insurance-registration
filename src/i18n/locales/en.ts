@@ -8,7 +8,6 @@ export const en = {
   },
   welcome: {
     aadhaarHint: 'Front and back',
-    insuranceLabel: 'MEDISEP Insurance card',
     insuranceHint: 'Your current health card',
     heroTitle: 'Admission paperwork, done from your phone.',
     heroBody: 'Snap your documents, pick a room, and you’re done. Staff take it from there.',
@@ -29,6 +28,7 @@ export const en = {
     stepDone: 'Done',
     stepNotYet: 'Not yet',
     termsAgree: 'I have read and agree to the',
+    termsAgreeAfter: '',
     termsLink: 'Terms and Conditions',
   },
   terms: {
@@ -275,7 +275,7 @@ export const en = {
     subtitle: 'Please check everything below before you submit.',
     documentsSection: 'Documents',
     detailsSection: 'Details from your documents',
-    detailsHint: 'Hospital staff will verify these details. If anything looks wrong, tap Edit to fix it.',
+    detailsHint: 'Hospital staff will verify these details. If anything looks wrong, tap it to fix it.',
     noDetails: 'No details could be read automatically. Hospital staff will check your documents.',
     save: 'Save',
     cancel: 'Cancel',

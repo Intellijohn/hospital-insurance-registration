@@ -79,7 +79,7 @@ export function WelcomePage() {
 
   const keepReady = [
     { meta: DOCUMENT_META_BY_ID.aadhaar, title: t('documents.items.aadhaar.title'), hint: t('welcome.aadhaarHint') },
-    { meta: DOCUMENT_META_BY_ID.insuranceCard, title: t('welcome.insuranceLabel'), hint: t('welcome.insuranceHint') },
+    { meta: DOCUMENT_META_BY_ID.insuranceCard, title: t('documents.items.insuranceCard.title'), hint: t('welcome.insuranceHint') },
   ]
 
   const hero = (
@@ -94,7 +94,14 @@ export function WelcomePage() {
           </span>
         </div>
         <div>
-          <h1 className="font-display text-[1.875rem] leading-[1.15] font-extrabold tracking-[-0.02em] text-balance">
+          <h1
+            className={cn(
+              'font-display font-extrabold text-balance',
+              // Malayalam words are long and its glyphs tall: a smaller size with roomier leading keeps the
+              // headline to two or three lines without clipping stacked letters.
+              selected === 'ml' ? 'text-[1.5rem] leading-[1.4]' : 'text-[1.875rem] leading-[1.15] tracking-[-0.02em]',
+            )}
+          >
             {resuming ? t('welcome.resumeTitle') : t('welcome.heroTitle')}
           </h1>
           <p className="mt-2.5 text-body text-pretty text-primary-50">
@@ -144,8 +151,9 @@ export function WelcomePage() {
               onChange={(event) => setTermsAccepted(event.target.checked)}
               className="mt-0.5 size-6 shrink-0 cursor-pointer accent-primary-700"
             />
+            {/* The link sits mid-sentence: English puts it last, Malayalam first ("<terms> I have read and accept"). */}
             <label htmlFor="terms-accept" className="text-small text-ink-700">
-              {t('welcome.termsAgree')}{' '}
+              {t('welcome.termsAgree') && <>{t('welcome.termsAgree')} </>}
               <button
                 type="button"
                 onClick={() => setTermsOpen(true)}
@@ -153,6 +161,7 @@ export function WelcomePage() {
               >
                 {t('welcome.termsLink')}
               </button>
+              {t('welcome.termsAgreeAfter') && <> {t('welcome.termsAgreeAfter')}</>}
             </label>
           </div>
           <PrimaryButton onClick={handleContinue} disabled={!termsAccepted}>
@@ -208,8 +217,8 @@ export function WelcomePage() {
                   ) : (
                     <Circle className="size-5 shrink-0 text-ink-300" aria-hidden="true" />
                   )}
-                  <span className="flex-1 text-body text-ink-900">{row.label}</span>
-                  <span className="text-right text-small text-ink-600">{row.value}</span>
+                  <span className="min-w-0 flex-1 text-body text-ink-900">{row.label}</span>
+                  <span className="shrink-0 text-right text-small whitespace-nowrap text-ink-600">{row.value}</span>
                 </li>
               ))}
             </ul>

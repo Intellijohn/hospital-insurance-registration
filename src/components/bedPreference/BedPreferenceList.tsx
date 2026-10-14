@@ -45,11 +45,13 @@ export function BedPreferenceList({ order, onToggle }: BedPreferenceListProps) {
                 <Icon className="size-5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-body font-bold text-ink-900">{title}</span>
-                <span className="block text-small text-ink-600">{t(meta.descriptionKey)}</span>
-              </span>
-              <span className="shrink-0 text-meta font-bold text-primary-700" aria-hidden="true">
-                {ranked ? (index === 0 ? t('bedPreference.firstChoice') : '') : t('bedPreference.tapToRank')}
+                <span className="block text-body font-bold break-words text-ink-900">{title}</span>
+                <span className="block text-small break-words text-ink-600">{t(meta.descriptionKey)}</span>
+                {(!ranked || index === 0) && (
+                  <span className="mt-0.5 block text-meta font-bold text-primary-700" aria-hidden="true">
+                    {ranked ? t('bedPreference.firstChoice') : t('bedPreference.tapToRank')}
+                  </span>
+                )}
               </span>
             </button>
           </li>

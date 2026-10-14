@@ -91,16 +91,16 @@ export function DocumentCard({ meta, record, onAdd, onRetake, onReplace }: Docum
       </div>
 
       {isEmpty && (
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 [&:lang(ml)]:grid-cols-1">
           {meta.allowCamera && (
             <button
               type="button"
               onClick={() => onAdd('camera')}
               aria-label={`${t('capture.cameraOption')}: ${title}`}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary-700 px-3 text-small font-bold text-white transition-[background-color,transform] duration-150 hover:bg-primary-800 active:scale-[0.985]"
+              className="inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-2xl bg-primary-700 px-3 py-2 text-small font-bold text-white transition-[background-color,transform] duration-150 hover:bg-primary-800 active:scale-[0.985]"
             >
               <Camera className="size-5 shrink-0" aria-hidden="true" />
-              {t('capture.cameraOption')}
+              <span className="min-w-0 text-center">{t('capture.cameraOption')}</span>
             </button>
           )}
           {meta.allowUpload && (
@@ -109,12 +109,12 @@ export function DocumentCard({ meta, record, onAdd, onRetake, onReplace }: Docum
               onClick={() => onAdd('upload')}
               aria-label={`${t('capture.fileOption')}: ${title}`}
               className={cn(
-                'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-ink-200 bg-white px-3 text-small font-bold text-ink-900 transition-[background-color,transform] duration-150 hover:bg-ink-50 active:scale-[0.985]',
+                'inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-2xl border border-ink-200 bg-white px-3 py-2 text-small font-bold text-ink-900 transition-[background-color,transform] duration-150 hover:bg-ink-50 active:scale-[0.985]',
                 !meta.allowCamera && 'col-span-2',
               )}
             >
               <FileUp className="size-5 shrink-0" aria-hidden="true" />
-              {t('capture.fileOption')}
+              <span className="min-w-0 text-center">{t('capture.fileOption')}</span>
             </button>
           )}
         </div>

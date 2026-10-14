@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { LockKeyhole, Plus } from 'lucide-react'
+import { LockKeyhole, Pencil, Plus } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useSessionStore } from '@/state/sessionStore'
 import { contactInfoComplete, requiredDocumentsSatisfied } from '@/utils/workflow'
@@ -14,6 +15,7 @@ import type { DocumentTypeId, ExtractedField } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
+import { SecondaryButton } from '@/components/common/SecondaryButton'
 import { TextButton } from '@/components/common/TextButton'
 import { Notice } from '@/components/common/Notice'
 import { ReviewSection } from '@/components/review/ReviewSection'
@@ -46,6 +48,7 @@ export function ReviewPage() {
   const [confirmed, setConfirmed] = useState(false)
   const [editingDetails, setEditingDetails] = useState(false)
   const [draftValues, setDraftValues] = useState<Record<string, string>>({})
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
 
   // Only the identity documents (aadhaar, insuranceCard) get a fixed field list so the
   // section stays visible — with blanks the patient can fill in — even when OCR found nothing.
@@ -64,15 +67,21 @@ export function ReviewPage() {
 
   const draftKey = (docId: DocumentTypeId, labelKey: string) => `${docId}:${labelKey}`
 
-  const startEditingDetails = () => {
+  /** Opens all detail fields for editing; `focusKey` is the field the patient tapped. */
+  const startEditingDetails = (focusKey?: string) => {
     const draft: Record<string, string> = {}
     detailDocuments.forEach((meta) => {
       fieldKeysFor(meta.id).forEach((labelKey) => {
         draft[draftKey(meta.id, labelKey)] = valueFor(meta.id, labelKey)
       })
     })
-    setDraftValues(draft)
-    setEditingDetails(true)
+    // Render the inputs synchronously so the tapped one can be focused inside the same tap, which is what lets
+    // mobile browsers (iOS Safari especially) open the keyboard.
+    flushSync(() => {
+      setDraftValues(draft)
+      setEditingDetails(true)
+    })
+    if (focusKey) inputRefs.current[focusKey]?.focus()
   }
 
   const cancelEditingDetails = () => setEditingDetails(false)
@@ -174,25 +183,15 @@ export function ReviewPage() {
           title={t('review.detailsSection')}
           description={detailDocuments.length > 0 ? t('review.detailsHint') : undefined}
           action={
-            detailDocuments.length > 0 ? (
-              editingDetails ? (
-                <div className="-mr-3 flex items-center gap-1">
-                  <TextButton onClick={cancelEditingDetails} disabled={isSubmitting}>
-                    {t('review.cancel')}
-                  </TextButton>
-                  <TextButton onClick={saveEditingDetails} disabled={isSubmitting}>
-                    {t('review.save')}
-                  </TextButton>
-                </div>
-              ) : (
-                <TextButton
-                  onClick={startEditingDetails}
-                  disabled={isSubmitting}
-                  aria-label={`${t('review.edit')}: ${t('review.detailsSection')}`}
-                >
-                  {t('review.edit')}
-                </TextButton>
-              )
+            // While editing, Save/Cancel sit below the fields: two text buttons beside the title don't fit in Malayalam.
+            detailDocuments.length > 0 && !editingDetails ? (
+              <TextButton
+                onClick={() => startEditingDetails()}
+                disabled={isSubmitting}
+                aria-label={`${t('review.edit')}: ${t('review.detailsSection')}`}
+              >
+                {t('review.edit')}
+              </TextButton>
             ) : undefined
           }
         >
@@ -206,26 +205,38 @@ export function ReviewPage() {
                   <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
                     {fieldKeysFor(meta.id).map((labelKey) => {
                       const value = valueFor(meta.id, labelKey)
+                      const key = draftKey(meta.id, labelKey)
                       return (
                         <div key={labelKey} className="min-w-0">
                           <dt className="text-small text-ink-600">{t(labelKey)}</dt>
                           {editingDetails ? (
                             <input
+                              ref={(element) => {
+                                inputRefs.current[key] = element
+                              }}
                               type="text"
-                              value={draftValues[draftKey(meta.id, labelKey)] ?? ''}
-                              onChange={(event) =>
-                                setDraftValues((prev) => ({ ...prev, [draftKey(meta.id, labelKey)]: event.target.value }))
-                              }
+                              aria-label={t(labelKey)}
+                              value={draftValues[key] ?? ''}
+                              onChange={(event) => setDraftValues((prev) => ({ ...prev, [key]: event.target.value }))}
                               className="mt-1 min-h-11 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-body text-ink-900 outline-none focus:border-primary-700 focus:ring-2 focus:ring-primary-200"
                             />
                           ) : (
                             <dd className="mt-0.5">
                               {value ? (
-                                <span className="tabular text-body font-semibold break-words text-ink-900">{value}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingDetails(key)}
+                                  disabled={isSubmitting}
+                                  aria-label={`${t('review.edit')}: ${t(labelKey)}`}
+                                  className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 text-left transition-colors hover:bg-ink-50 active:bg-ink-100 disabled:cursor-not-allowed"
+                                >
+                                  <span className="tabular min-w-0 flex-1 text-body font-semibold break-words text-ink-900">{value}</span>
+                                  <Pencil className="size-4 shrink-0 text-ink-400 group-hover:text-primary-700" aria-hidden="true" />
+                                </button>
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={startEditingDetails}
+                                  onClick={() => startEditingDetails(key)}
                                   disabled={isSubmitting}
                                   className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl border border-dashed border-[#c99a2e] bg-[#fdf3dd] px-3 text-left text-small font-semibold text-[#5c3f00]"
                                 >
@@ -241,6 +252,16 @@ export function ReviewPage() {
                   </dl>
                 </div>
               ))}
+              {editingDetails && (
+                <div className="flex flex-col gap-2.5">
+                  <PrimaryButton onClick={saveEditingDetails} disabled={isSubmitting}>
+                    {t('review.save')}
+                  </PrimaryButton>
+                  <SecondaryButton onClick={cancelEditingDetails} disabled={isSubmitting}>
+                    {t('review.cancel')}
+                  </SecondaryButton>
+                </div>
+              )}
             </div>
           )}
         </ReviewSection>
