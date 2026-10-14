@@ -11,10 +11,6 @@ export function requiredDocumentsSatisfied(documents: Record<DocumentTypeId, Doc
   return REQUIRED_DOCUMENT_IDS.every((id) => isDocumentSatisfied(documents[id]))
 }
 
-export function countSatisfiedRequired(documents: Record<DocumentTypeId, DocumentRecord>): number {
-  return REQUIRED_DOCUMENT_IDS.filter((id) => isDocumentSatisfied(documents[id])).length
-}
-
 interface ResumeContext {
   language: LanguageCode | null
   contactPhone: string | null

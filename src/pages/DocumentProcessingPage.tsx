@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n/useTranslation'
 import { useSessionStore } from '@/state/sessionStore'
 import { DOCUMENT_META_BY_ID } from '@/utils/documentMeta'
 import { makeThumbnail } from '@/utils/thumbnail'
+import { cropToCard } from '@/services/ocr/ocrEngine'
 import {
   processDocumentBackSide,
   processDocumentCapture,
@@ -17,6 +18,35 @@ import { PrimaryButton } from '@/components/common/PrimaryButton'
 import { SecondaryButton } from '@/components/common/SecondaryButton'
 import { ResultState } from '@/components/common/ResultState'
 import { ProcessingState } from '@/components/documents/ProcessingState'
+
+interface AcceptedImageItem {
+  src: string
+  /** Side label for two-sided documents. */
+  label?: string
+}
+
+function AcceptedImages({ images }: { images: AcceptedImageItem[] }) {
+  if (images.length === 0) return null
+  const single = images.length === 1
+  return (
+    <div className="mt-6 flex w-full items-start justify-center gap-3">
+      {images.map((image) => (
+        <figure key={image.src.slice(-32)} className={single ? 'flex flex-col items-center' : 'flex min-w-0 flex-1 flex-col items-center'}>
+          <img
+            src={image.src}
+            alt=""
+            className={
+              single
+                ? 'block h-auto max-h-56 w-auto max-w-[min(20rem,85vw)] rounded-xl border border-ink-150 shadow-[0_1px_2px_rgb(22_34_47/0.06)]'
+                : 'block h-auto max-h-40 w-full max-w-full rounded-xl border border-ink-150 object-contain shadow-[0_1px_2px_rgb(22_34_47/0.06)]'
+            }
+          />
+          {image.label && <figcaption className="mt-2 text-small font-semibold text-ink-600">{image.label}</figcaption>}
+        </figure>
+      ))}
+    </div>
+  )
+}
 
 interface LocationState {
   file?: CapturedFile
@@ -44,6 +74,8 @@ export function DocumentProcessingPage() {
   const [result, setResult] = useState<DocumentProcessResult | null>(null)
   const [frontResult, setFrontResult] = useState<CapturedSideResult | null>(null)
   const [progress, setProgress] = useState(0)
+  /** The accepted image(s), cropped to the card edges for card photos; both sides for two-sided documents. */
+  const [acceptedImages, setAcceptedImages] = useState<AcceptedImageItem[]>([])
   const runningRef = useRef(false)
 
   const validDocumentType = documentType && documentType in DOCUMENT_META_BY_ID
@@ -61,14 +93,22 @@ export function DocumentProcessingPage() {
     runningRef.current = true
     setResult(null)
     setFrontResult(null)
+    setAcceptedImages([])
     setProgress(0)
 
     if (isFrontStep) {
-      processDocumentFrontSide({ documentType: documentType as DocumentTypeId, sizeBytes: file.sizeBytes, dataUrl: file.dataUrl, onProgress: setProgress }).then(
-        (outcome) => {
+      processDocumentFrontSide({
+        documentType: documentType as DocumentTypeId,
+        sizeBytes: file.sizeBytes,
+        dataUrl: file.dataUrl,
+        onProgress: setProgress,
+      }).then(
+        async (outcome) => {
           if (outcome.outcome === 'ok') {
+            // Keep the card cropped to its edges, not the full photo with its surrounding margin.
+            const dataUrl = await cropToCard(file.dataUrl, meta.captureFrame)
             setFrontResult({
-              dataUrl: file.dataUrl,
+              dataUrl,
               captureMethod: file.captureMethod,
               ocrText: outcome.ocrText,
               confidence: outcome.confidence,
@@ -108,13 +148,24 @@ export function DocumentProcessingPage() {
 
     run.then(async (outcome) => {
       const capturedAt = new Date().toISOString()
+      const isImage = file.mimeType !== 'application/pdf'
+      // Photos are cropped to the card edges (the front side was already cropped at its own step).
+      const croppedSource =
+        outcome.outcome === 'accepted' && isImage ? await cropToCard(file.dataUrl, meta.captureFrame) : file.dataUrl
+      // The document's thumbnail is the front side for two-sided documents.
       const previewSource =
-        outcome.outcome === 'accepted' || outcome.outcome === 'review_required'
-          ? isBackStep && frontState
-            ? frontState.dataUrl
-            : file.dataUrl
-          : undefined
+        outcome.outcome === 'accepted' ? (isBackStep && frontState ? frontState.dataUrl : croppedSource) : undefined
       const previewDataUrl = previewSource ? (await makeThumbnail(previewSource)) || undefined : undefined
+      if (outcome.outcome === 'accepted') {
+        const images: AcceptedImageItem[] =
+          isBackStep && frontState
+            ? [
+                { src: frontState.dataUrl, label: t('capture.frontSideLabel') },
+                { src: croppedSource, label: t('capture.backSideLabel') },
+              ]
+            : [{ src: croppedSource }]
+        setAcceptedImages(images.filter((image) => image.src.startsWith('data:image/')))
+      }
       setDocumentResult(documentType as DocumentTypeId, {
         status: outcome.outcome,
         captureMethod: file.captureMethod,
@@ -168,7 +219,11 @@ export function DocumentProcessingPage() {
   let content = <ProcessingState file={file} progress={progress} />
 
   if (frontResult && !result) {
-    content = <ResultState tone="success" title={t('capture.frontCapturedTitle')} body={t('capture.frontCapturedBody')} />
+    content = (
+      <ResultState tone="success" title={t('capture.frontCapturedTitle')} body={t('capture.frontCapturedBody')}>
+        <AcceptedImages images={[{ src: frontResult.dataUrl }]} />
+      </ResultState>
+    )
     footer = (
       <>
         <PrimaryButton onClick={goToBackSide}>{t('capture.continueToBack')}</PrimaryButton>
@@ -181,19 +236,11 @@ export function DocumentProcessingPage() {
         tone="success"
         title={t('processing.acceptedTitle')}
         body={t('processing.acceptedBody', { document: documentLabel })}
-      />
+      >
+        <AcceptedImages images={acceptedImages} />
+      </ResultState>
     )
     footer = <PrimaryButton onClick={handleContinue}>{t('processing.continue')}</PrimaryButton>
-  } else if (result?.outcome === 'review_required') {
-    content = <ResultState tone="warning" title={t('processing.reviewTitle')} body={t('processing.reviewBody')} />
-    footer = (
-      <>
-        <PrimaryButton onClick={handleContinue}>{t('processing.continue')}</PrimaryButton>
-        <SecondaryButton onClick={() => goToCapture(sameMethod)}>
-          {retakeLabel(sameMethod)}
-        </SecondaryButton>
-      </>
-    )
   } else if (result?.outcome === 'retake_required') {
     content = (
       <ResultState

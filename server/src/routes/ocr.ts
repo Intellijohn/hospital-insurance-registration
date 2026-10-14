@@ -14,8 +14,36 @@ const bodySchema = z.object({
   image: z.string().min(100),
 })
 
-type ReadResult = {
-  pages: { lines?: { content: string }[]; words?: { confidence: number }[] }[]
+type ReadPage = {
+  width?: number
+  height?: number
+  lines?: { content: string; polygon?: number[] }[]
+  words?: { confidence: number }[]
+}
+type ReadResult = { pages: ReadPage[] }
+
+/** Where the text sits on the photo, as fractions of its width/height. Lets the app spot a cut-off document. */
+type TextBounds = { left: number; top: number; right: number; bottom: number }
+
+function textBoundsOf(page: ReadPage | undefined): TextBounds | undefined {
+  if (!page?.width || !page.height) return undefined
+  const bounds = { left: 1, top: 1, right: 0, bottom: 0 }
+  let found = false
+  for (const line of page.lines ?? []) {
+    const polygon = line.polygon
+    if (!line.content.trim() || !polygon || polygon.length < 2) continue
+    for (let i = 0; i + 1 < polygon.length; i += 2) {
+      // The loop bound guarantees both indices exist.
+      const x = polygon[i]! / page.width
+      const y = polygon[i + 1]! / page.height
+      bounds.left = Math.min(bounds.left, x)
+      bounds.right = Math.max(bounds.right, x)
+      bounds.top = Math.min(bounds.top, y)
+      bounds.bottom = Math.max(bounds.bottom, y)
+    }
+    found = true
+  }
+  return found ? bounds : undefined
 }
 
 function azureConfig() {
@@ -77,16 +105,31 @@ ocrRouter.post(
   asyncHandler(async (req, res) => {
     const { sessionId, image } = bodySchema.parse(req.body)
     const session = await prisma.session.findUnique({ where: { id: sessionId }, select: { id: true } })
-    if (!session) throw new HttpError(404, 'session_not_found')
+    if (!session) {
+      console.warn(`[ocr] unknown session ${sessionId}; rejecting`)
+      throw new HttpError(404, 'session_not_found')
+    }
 
-    const result = await analyze(image.replace(/^data:[^,]*,/, ''))
+    const startedAt = Date.now()
+    let result: ReadResult
+    try {
+      result = await analyze(image.replace(/^data:[^,]*,/, ''))
+    } catch (error) {
+      console.error(`[ocr] Azure request failed after ${Date.now() - startedAt}ms:`, error)
+      throw error
+    }
 
     const lines = result.pages.flatMap((p) => p.lines ?? []).map((l) => l.content.trim()).filter(keepLine).filter(Boolean)
     const words = result.pages.flatMap((p) => p.words ?? [])
     // Mean word confidence (0-100), the same scale the frontend's retake / needs-review gates expect.
     const confidence = words.length ? (words.reduce((sum, w) => sum + w.confidence, 0) / words.length) * 100 : 0
     const text = lines.join('\n')
+    const textBounds = textBoundsOf(result.pages[0])
 
-    res.json({ text, confidence })
+    const boundsLog = textBounds
+      ? ` text-bounds l=${textBounds.left.toFixed(3)} t=${textBounds.top.toFixed(3)} r=${textBounds.right.toFixed(3)} b=${textBounds.bottom.toFixed(3)}`
+      : ''
+    console.info(`[ocr] Azure ok in ${Date.now() - startedAt}ms: ${lines.length} lines, confidence ${confidence.toFixed(1)}${boundsLog}`)
+    res.json({ text, confidence, textBounds })
   }),
 )

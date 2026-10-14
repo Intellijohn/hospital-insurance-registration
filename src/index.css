@@ -3,9 +3,11 @@
 @theme {
   --font-sans: "Public Sans", "Noto Sans Malayalam", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
+  --font-display: "Manrope", "Noto Sans Malayalam", ui-sans-serif, system-ui, sans-serif;
+
   --text-display: 1.625rem;
   --text-display--line-height: 1.25;
-  --text-display--letter-spacing: -0.015em;
+  --text-display--letter-spacing: -0.02em;
   --text-title: 1.1875rem;
   --text-title--line-height: 1.35;
   --text-body: 1.0625rem;
@@ -15,32 +17,32 @@
   --text-meta: 0.875rem;
   --text-meta--line-height: 1.45;
 
-  --color-canvas: #f3f5f8;
+  --color-canvas: #f4f6f5;
 
-  /* Medical blue — actions, focus, progress only */
-  --color-primary-50: #eef3fa;
-  --color-primary-100: #dce6f4;
-  --color-primary-200: #b9cde8;
-  --color-primary-300: #8aaad6;
-  --color-primary-400: #5a86c0;
-  --color-primary-500: #336aae;
-  --color-primary-600: #1f5596;
-  --color-primary-700: #17467f;
-  --color-primary-800: #123867;
-  --color-primary-900: #0e2b50;
+  /* Hospital teal — actions, focus, progress, hero */
+  --color-primary-50: #e8f3f0;
+  --color-primary-100: #cfe6df;
+  --color-primary-200: #a3cfc2;
+  --color-primary-300: #6fb2a0;
+  --color-primary-400: #3f927e;
+  --color-primary-500: #1f7a67;
+  --color-primary-600: #0f6b5d;
+  --color-primary-700: #0b6157;
+  --color-primary-800: #084a42;
+  --color-primary-900: #063a34;
 
-  /* Cool blue-gray neutrals */
-  --color-ink-50: #f6f8fa;
-  --color-ink-100: #edf0f4;
-  --color-ink-150: #e3e7ed;
-  --color-ink-200: #d3d9e1;
-  --color-ink-300: #b3bcc8;
-  --color-ink-400: #8792a2;
-  --color-ink-500: #5f6b7c;
-  --color-ink-600: #4b586a;
-  --color-ink-700: #3a4758;
-  --color-ink-800: #253243;
-  --color-ink-900: #16222f;
+  /* Soft green-gray neutrals */
+  --color-ink-50: #f6f8f7;
+  --color-ink-100: #edf1ef;
+  --color-ink-150: #e3e8e6;
+  --color-ink-200: #d3dbd8;
+  --color-ink-300: #b3bfbb;
+  --color-ink-400: #87948f;
+  --color-ink-500: #5e6e69;
+  --color-ink-600: #4a5a55;
+  --color-ink-700: #3a4743;
+  --color-ink-800: #253230;
+  --color-ink-900: #14201d;
 
   --color-success-50: #ebf6f0;
   --color-success-100: #d3ecdd;

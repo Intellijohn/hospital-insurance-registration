@@ -12,7 +12,7 @@ export function SecondaryButton({ children, fullWidth = true, disabled, classNam
       type="button"
       disabled={disabled}
       className={cn(
-        'inline-flex min-h-14 items-center justify-center gap-2.5 rounded-xl border border-ink-200 bg-white px-6 py-3 text-center text-body leading-snug font-semibold transition-[background-color,border-color,transform] duration-150',
+        'inline-flex min-h-14 items-center justify-center gap-2.5 rounded-2xl border border-ink-200 bg-white px-6 py-3 text-center text-body leading-snug font-bold transition-[background-color,border-color,transform] duration-150',
         fullWidth && 'w-full',
         disabled
           ? 'cursor-not-allowed text-ink-400'

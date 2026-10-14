@@ -25,6 +25,9 @@ const CORNER = 'absolute size-7 border-white'
 const CONTAINER_ASPECT: Record<CaptureFrame, number> = { card: 4 / 3, page: 3 / 4 }
 const GUIDE_ASPECT: Record<CaptureFrame, number> = { card: 1.586, page: 0.707 }
 const GUIDE_FRACTION: Record<CaptureFrame, number> = { card: 0.84, page: 0.86 }
+// The photo takes in a margin around the card guide, so a card lined up with the guide still shows all four edges
+// against the background. That is what lets the edge check tell a full card from a zoomed-in or cut-off shot.
+const CAPTURE_MARGIN: Record<CaptureFrame, number> = { card: 1.18, page: 1 }
 
 /** Source rect (in video pixels) for the guide box, accounting for the video's object-cover crop. */
 function getGuideSourceRect(video: HTMLVideoElement, frame: CaptureFrame) {
@@ -42,11 +45,13 @@ function getGuideSourceRect(video: HTMLVideoElement, frame: CaptureFrame) {
   const guideWFrac = frame === 'card' ? GUIDE_FRACTION.card : (GUIDE_FRACTION.page * GUIDE_ASPECT.page) / containerAspect
   const guideHFrac = frame === 'card' ? GUIDE_FRACTION.card / GUIDE_ASPECT.card * containerAspect : GUIDE_FRACTION.page
 
+  const captureW = Math.min(1, guideWFrac * CAPTURE_MARGIN[frame])
+  const captureH = Math.min(1, guideHFrac * CAPTURE_MARGIN[frame])
   return {
-    sx: offsetX + ((1 - guideWFrac) / 2) * visible.w,
-    sy: offsetY + ((1 - guideHFrac) / 2) * visible.h,
-    sw: guideWFrac * visible.w,
-    sh: guideHFrac * visible.h,
+    sx: offsetX + ((1 - captureW) / 2) * visible.w,
+    sy: offsetY + ((1 - captureH) / 2) * visible.h,
+    sw: captureW * visible.w,
+    sh: captureH * visible.h,
   }
 }
 

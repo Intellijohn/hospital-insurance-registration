@@ -51,6 +51,7 @@ export function serializeSession(session: SessionWithRelations) {
     language: session.language ?? null,
     contactPhone: session.contactPhone ?? null,
     contactRelation: session.contactRelation ?? null,
+    contactSignature: session.contactSignature ?? null,
     documents,
     bedPreferences,
     bedPreferencesConfirmed: session.bedPreferencesConfirmed,

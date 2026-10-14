@@ -104,6 +104,68 @@ export function DocumentCapturePage() {
     footer = skipButton
   }
 
+  // Live camera: a dark, full-screen viewfinder with a big shutter button.
+  if (mode === 'camera' && !captured && !cameraFailed) {
+    return (
+      <AppShell
+        title={pageTitle}
+        dark
+        onBack={() => navigate('/documents')}
+        footer={
+          <div className="flex items-center justify-between px-5 pt-1 pb-4">
+            <button
+              type="button"
+              onClick={() => switchMode('upload')}
+              aria-label={t('capture.useFileInstead')}
+              className="flex size-14 items-center justify-center rounded-2xl bg-white/12 text-white transition-colors hover:bg-white/20"
+            >
+              <FileUp className="size-6" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleTakePhoto}
+              disabled={!cameraReady}
+              aria-label={t('capture.takePhoto')}
+              className="flex size-21 items-center justify-center rounded-full border-4 border-white p-1.5 transition-transform active:scale-95 disabled:opacity-40"
+            >
+              <span className="size-full rounded-full bg-white" />
+            </button>
+            <span className="size-14" aria-hidden="true" />
+          </div>
+        }
+      >
+        <PageHeader
+          title={title}
+          description={meta.requiresBackSide ? t(isBackSide ? 'capture.backSideLabel' : 'capture.frontSideLabel') : undefined}
+          align="center"
+          inverted
+          className="mb-4"
+        />
+        {meta.requiresBackSide && (
+          <div className="mb-5 flex justify-center gap-1.5" aria-hidden="true">
+            <span className={isBackSide ? 'rounded-full bg-white/12 px-3.5 py-1.5 text-meta font-semibold text-[#d5dfdc]' : 'rounded-full bg-white px-3.5 py-1.5 text-meta font-bold text-ink-900'}>
+              1 · {t('capture.frontSideLabel')}
+            </span>
+            <span className={isBackSide ? 'rounded-full bg-white px-3.5 py-1.5 text-meta font-bold text-ink-900' : 'rounded-full bg-white/12 px-3.5 py-1.5 text-meta font-semibold text-[#d5dfdc]'}>
+              2 · {t('capture.backSideLabel')}
+            </span>
+          </div>
+        )}
+        <CameraCapture
+          ref={cameraRef}
+          frame={meta.captureFrame}
+          attempt={cameraAttempt}
+          onReadyChange={setCameraReady}
+          onError={() => setCameraFailed(true)}
+        />
+        <div className="mt-5 text-center">
+          <p className="text-body font-bold text-white">{t('capture.frameInstruction')}</p>
+          <p className="mt-1 text-small text-[#b8c6c1]">{t('capture.qualityInstruction')}</p>
+        </div>
+      </AppShell>
+    )
+  }
+
   return (
     <AppShell title={pageTitle} onBack={() => navigate('/documents')} footer={footer}>
       <PageHeader title={pageTitle} description={t(meta.descriptionKey)} className="mb-5" />

@@ -11,6 +11,7 @@ import { syncContactInfo } from '@/services/api/sessionApi'
 import { AppShell } from '@/components/layout/AppShell'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
+import { SignaturePad } from '@/components/common/SignaturePad'
 
 export function ContactInfoPage() {
   const { t } = useTranslation()
@@ -19,10 +20,12 @@ export function ContactInfoPage() {
   const language = useSessionStore((state) => state.language)
   const storedPhone = useSessionStore((state) => state.contactPhone)
   const storedRelation = useSessionStore((state) => state.contactRelation)
+  const storedSignature = useSessionStore((state) => state.contactSignature)
   const setContactInfo = useSessionStore((state) => state.setContactInfo)
 
   const [phone, setPhone] = useState(storedPhone ?? '')
   const [relation, setRelation] = useState<RelationToPatient | null>(storedRelation)
+  const [signature, setSignature] = useState<string | null>(storedSignature)
   const [touched, setTouched] = useState(false)
 
   if (!language) {
@@ -30,14 +33,14 @@ export function ContactInfoPage() {
   }
 
   const phoneValid = isValidPhoneNumber(phone)
-  const canContinue = phoneValid && relation !== null
+  const canContinue = phoneValid && relation !== null && signature !== null
 
   const handleContinue = () => {
     setTouched(true)
-    if (!canContinue || !relation) return
-    setContactInfo(phone.trim(), relation)
+    if (!canContinue || !relation || !signature) return
+    setContactInfo(phone.trim(), relation, signature)
     if (sessionId) {
-      syncContactInfo(sessionId, phone.trim(), relation).catch(() => console.warn('Contact info sync failed'))
+      syncContactInfo(sessionId, phone.trim(), relation, signature).catch(() => console.warn('Contact info sync failed'))
     }
     navigate('/documents')
   }
@@ -45,8 +48,8 @@ export function ContactInfoPage() {
   return (
     <AppShell
       title={t('contact.title')}
-      step={2}
-      onBack={() => navigate('/language')}
+      step={1}
+      onBack={() => navigate('/welcome')}
       footer={
         <PrimaryButton onClick={handleContinue} disabled={!canContinue}>
           {t('contact.continueButton')}
@@ -60,19 +63,29 @@ export function ContactInfoPage() {
           <label htmlFor="contact-phone" className="mb-2 block text-small font-semibold text-ink-800">
             {t('contact.phoneLabel')}
           </label>
-          <input
-            id="contact-phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            onBlur={() => setTouched(true)}
-            placeholder={t('contact.phonePlaceholder')}
-            aria-invalid={touched && !phoneValid ? true : undefined}
-            aria-describedby={touched && !phoneValid ? 'contact-phone-error' : 'contact-phone-hint'}
-            className="min-h-14 w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-body text-ink-900 outline-none focus:border-primary-700 focus:ring-2 focus:ring-primary-200"
-          />
+          <div
+            className={cn(
+              'flex min-h-14 items-stretch overflow-hidden rounded-2xl border-2 bg-white transition-colors focus-within:border-primary-700',
+              touched && !phoneValid ? 'border-error-500' : 'border-ink-200',
+            )}
+          >
+            <span className="flex items-center border-r border-ink-150 px-3.5 text-[1.0625rem] font-semibold text-ink-600" aria-hidden="true">
+              +91
+            </span>
+            <input
+              id="contact-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              onBlur={() => setTouched(true)}
+              placeholder={t('contact.phonePlaceholder')}
+              aria-invalid={touched && !phoneValid ? true : undefined}
+              aria-describedby={touched && !phoneValid ? 'contact-phone-error' : 'contact-phone-hint'}
+              className="min-w-0 flex-1 bg-transparent px-3.5 py-3 text-[1.125rem] font-semibold tracking-wide text-ink-900 outline-none placeholder:font-normal placeholder:text-ink-400"
+            />
+          </div>
           {touched && !phoneValid ? (
             <p id="contact-phone-error" className="mt-2 text-small text-error-600">
               {t('contact.phoneInvalid')}
@@ -104,7 +117,7 @@ export function ContactInfoPage() {
               onChange={(event) => setRelation(event.target.value as RelationToPatient)}
               aria-describedby="contact-relation-hint"
               className={cn(
-                'min-h-14 w-full cursor-pointer appearance-none rounded-xl border border-ink-200 bg-white py-3 pr-11 pl-16 text-body outline-none transition-colors duration-150 hover:border-ink-300 focus:border-primary-700 focus:ring-2 focus:ring-primary-200',
+                'min-h-14 w-full cursor-pointer appearance-none rounded-2xl border border-ink-200 bg-white py-3 pr-11 pl-16 text-body outline-none transition-colors duration-150 hover:border-ink-300 focus:border-primary-700 focus:ring-2 focus:ring-primary-200',
                 relation ? 'font-semibold text-ink-900' : 'text-ink-500',
               )}
             >
@@ -122,6 +135,30 @@ export function ContactInfoPage() {
               aria-hidden="true"
             />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="contact-signature" className="mb-2 block text-small font-semibold text-ink-800">
+            {t('contact.signatureLabel')}
+          </label>
+          <p id="contact-signature-hint" className="mb-3 text-small text-ink-600">
+            {t('contact.signatureHint')}
+          </p>
+          <SignaturePad
+            id="contact-signature"
+            value={storedSignature}
+            onChange={setSignature}
+            clearLabel={t('contact.signatureClear')}
+            ariaLabel={t('contact.signatureAria')}
+            placeholder={t('contact.signaturePlaceholder')}
+            invalid={touched && signature === null}
+            describedBy={touched && signature === null ? 'contact-signature-error' : 'contact-signature-hint'}
+          />
+          {touched && signature === null && (
+            <p id="contact-signature-error" className="mt-1 text-small text-error-600">
+              {t('contact.signatureRequired')}
+            </p>
+          )}
         </div>
       </div>
     </AppShell>

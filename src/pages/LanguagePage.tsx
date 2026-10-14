@@ -31,7 +31,6 @@ export function LanguagePage() {
   return (
     <AppShell
       title={t('language.title')}
-      step={1}
       onBack={() => navigate('/welcome')}
       footer={
         <PrimaryButton lang={language} onClick={handleContinue} disabled={!selected}>

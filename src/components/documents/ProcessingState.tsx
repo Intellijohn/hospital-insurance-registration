@@ -21,13 +21,17 @@ export function ProcessingState({ file, progress = 0 }: ProcessingStateProps) {
 
   return (
     <div className="flex flex-col items-center text-center">
-      <div className="relative mb-8 h-36 w-28 overflow-hidden rounded-xl border border-ink-150 bg-white shadow-[0_1px_2px_rgb(22_34_47/0.06)]">
+      <div className="relative mb-8 overflow-hidden rounded-xl border border-ink-150 bg-white shadow-[0_1px_2px_rgb(22_34_47/0.06)]">
         {isPdf ? (
-          <div className="flex size-full items-center justify-center bg-ink-100 text-ink-600">
+          <div className="flex h-36 w-28 items-center justify-center bg-ink-100 text-ink-600">
             <FileText className="size-10" strokeWidth={1.5} aria-hidden="true" />
           </div>
         ) : (
-          <img src={file.dataUrl} alt="" className="size-full object-cover opacity-80" />
+          <img
+            src={file.dataUrl}
+            alt=""
+            className="block h-auto max-h-72 w-auto max-w-[min(18rem,80vw)] opacity-80"
+          />
         )}
         <span
           className="absolute inset-x-0 top-0 h-full animate-scan border-b-2 border-primary-500 bg-gradient-to-b from-transparent to-primary-500/10 motion-reduce:hidden"

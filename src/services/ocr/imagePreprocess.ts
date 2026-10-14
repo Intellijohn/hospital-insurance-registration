@@ -1,16 +1,33 @@
-import { rectifyCard } from '@/services/ocr/cardCrop'
+import { analyzeCard, type CardEdges } from '@/services/ocr/cardCrop'
 
 const TARGET_LONG_SIDE = 2000
 const MAX_UPSCALE = 3
 const SHARPNESS_LONG_SIDE = 800
 
+/** Photo-level measurements used to tell the patient *why* a capture was rejected. */
+export interface ImageQuality {
+  /** Mean brightness 0-255 at 800px; low values mean an under-exposed photo. */
+  brightness: number
+  /** Share of near-white pixels (0-1). White paper alone sits well below the glare thresholds. */
+  glareRatio: number
+  /** Longest side of the original photo, in pixels. */
+  longSide: number
+  /** Long side divided by short side of the original photo. */
+  aspect: number
+  /** Whether the whole card outline is visible. Only set for card layouts. */
+  cardEdges?: CardEdges
+}
+
 export interface PreparedImage {
+  /** The card straightened and cropped to its edges; null when it wasn't detected or already fills the photo. */
+  cropped: HTMLCanvasElement | null
   /** Contrast-stretched grayscale at OCR resolution. */
   gray: HTMLCanvasElement
   /** Locally thresholded black-on-white copy; removes shadows and uneven lighting. */
   binary: HTMLCanvasElement
   /** Variance of the Laplacian at a fixed resolution; low values mean a blurry photo. */
   sharpness: number
+  quality: ImageQuality
 }
 
 export function loadImage(dataUrl: string): Promise<HTMLImageElement> {
@@ -62,6 +79,21 @@ function laplacianVariance(gray: Float32Array, width: number, height: number): n
   if (count === 0) return 0
   const mean = sum / count
   return sumSq / count - mean * mean
+}
+
+function measureQuality(gray: Float32Array, width: number, height: number): ImageQuality {
+  let sum = 0
+  let bright = 0
+  for (const value of gray) {
+    sum += value
+    if (value >= 252) bright++
+  }
+  return {
+    brightness: sum / gray.length,
+    glareRatio: bright / gray.length,
+    longSide: Math.max(width, height),
+    aspect: Math.max(width, height) / Math.max(1, Math.min(width, height)),
+  }
 }
 
 function percentile(histogram: Uint32Array, total: number, fraction: number): number {
@@ -137,14 +169,16 @@ export interface PrepareOptions {
 
 export async function prepareImage(dataUrl: string, options: PrepareOptions = {}): Promise<PreparedImage> {
   const img = await loadImage(dataUrl)
-  const rectified = options.cropCard ? await rectifyCard(img) : null
+  const { rectified, edges } = options.cropCard ? await analyzeCard(img) : { rectified: null, edges: undefined }
   const source: DrawSource = rectified
     ? { image: rectified, width: rectified.width, height: rectified.height }
     : { image: img, width: img.naturalWidth, height: img.naturalHeight }
 
   const small = drawScaled(source, SHARPNESS_LONG_SIDE, 1)
   const smallData = small.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, small.width, small.height)
-  const sharpness = laplacianVariance(toGray(smallData), small.width, small.height)
+  const smallGray = toGray(smallData)
+  const sharpness = laplacianVariance(smallGray, small.width, small.height)
+  const quality = { ...measureQuality(smallGray, img.naturalWidth, img.naturalHeight), cardEdges: edges }
 
   const scaled = drawScaled(source, TARGET_LONG_SIDE, MAX_UPSCALE)
   const { width, height } = scaled
@@ -152,8 +186,10 @@ export async function prepareImage(dataUrl: string, options: PrepareOptions = {}
   stretchContrast(gray)
 
   return {
+    cropped: rectified,
     gray: canvasFromGray(gray, width, height),
     binary: canvasFromGray(adaptiveThreshold(gray, width, height), width, height),
     sharpness,
+    quality,
   }
 }

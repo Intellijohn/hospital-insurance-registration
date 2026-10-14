@@ -45,6 +45,8 @@ const patchSessionSchema = z.object({
   language: z.enum(['en', 'ml']).optional(),
   contactPhone: z.string().min(1).optional(),
   contactRelation: z.enum(['self', 'spouse', 'parent', 'child', 'sibling', 'relative', 'other']).optional(),
+  // PNG data URL from the signature pad; capped well under the 1mb body limit.
+  contactSignature: z.string().regex(/^data:image\/png;base64,/).max(300_000).optional(),
 })
 
 sessionsRouter.patch(

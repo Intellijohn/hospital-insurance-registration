@@ -8,6 +8,8 @@ export interface DocumentMeta {
   id: DocumentTypeId
   requirement: DocumentRequirement
   icon: LucideIcon
+  /** Brand logo shown instead of the icon, from /public. */
+  logo?: string
   titleKey: string
   descriptionKey: string
   captureFrame: CaptureFrame
@@ -27,6 +29,7 @@ export const DOCUMENT_CHECKLIST: DocumentMeta[] = [
     id: 'aadhaar',
     requirement: 'required',
     icon: Fingerprint,
+    logo: '/aadhaar-logo.png',
     titleKey: 'documents.items.aadhaar.title',
     descriptionKey: 'documents.items.aadhaar.description',
     captureFrame: 'card',
@@ -39,6 +42,7 @@ export const DOCUMENT_CHECKLIST: DocumentMeta[] = [
     id: 'insuranceCard',
     requirement: 'required',
     icon: CreditCard,
+    logo: '/medisep-emblem.png',
     titleKey: 'documents.items.insuranceCard.title',
     descriptionKey: 'documents.items.insuranceCard.description',
     captureFrame: 'card',

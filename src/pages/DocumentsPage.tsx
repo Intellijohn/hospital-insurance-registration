@@ -32,7 +32,7 @@ export function DocumentsPage() {
   return (
     <AppShell
       title={t('documents.title')}
-      step={3}
+      step={2}
       onBack={() => navigate('/contact')}
       footer={
         <>

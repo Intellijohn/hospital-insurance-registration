@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { ShieldCheck } from 'lucide-react'
+import { LockKeyhole, Plus } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useSessionStore } from '@/state/sessionStore'
 import { contactInfoComplete, requiredDocumentsSatisfied } from '@/utils/workflow'
@@ -11,7 +11,6 @@ import { submitIntake } from '@/services/api/submissionApi'
 import { syncDocumentResult } from '@/services/api/sessionApi'
 import { ApiError } from '@/services/api/httpClient'
 import type { DocumentTypeId, ExtractedField } from '@/types'
-import { cn } from '@/utils/cn'
 import { AppShell } from '@/components/layout/AppShell'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
@@ -44,6 +43,7 @@ export function ReviewPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const inFlightRef = useRef(false)
 
+  const [confirmed, setConfirmed] = useState(false)
   const [editingDetails, setEditingDetails] = useState(false)
   const [draftValues, setDraftValues] = useState<Record<string, string>>({})
 
@@ -110,7 +110,7 @@ export function ReviewPage() {
   if (submissionStatus === 'submitted') return <Navigate to="/success" replace />
 
   const handleSubmit = async () => {
-    if (!sessionId || inFlightRef.current) return
+    if (!sessionId || !confirmed || inFlightRef.current) return
     inFlightRef.current = true
     setIsSubmitting(true)
     setSubmitError(null)
@@ -131,7 +131,7 @@ export function ReviewPage() {
   return (
     <AppShell
       title={t('review.title')}
-      step={5}
+      step={4}
       onBack={() => navigate('/preferences')}
       backDisabled={isSubmitting}
       footer={
@@ -141,12 +141,13 @@ export function ReviewPage() {
               {t(submitError === 'incomplete' ? 'review.incompleteBody' : 'review.networkBody')}
             </Notice>
           )}
-          <p id="submit-confirmation" className="text-center text-small text-ink-600">
-            {t('review.confirmNote')}
-          </p>
-          <PrimaryButton onClick={handleSubmit} loading={isSubmitting} aria-describedby="submit-confirmation">
+          <PrimaryButton onClick={handleSubmit} loading={isSubmitting} disabled={!confirmed}>
             {isSubmitting ? t('review.submittingButton') : submitError ? t('review.retryButton') : t('review.submitButton')}
           </PrimaryButton>
+          <p className="flex items-center justify-center gap-1.5 text-meta text-ink-600">
+            <LockKeyhole className="size-3.5 shrink-0" aria-hidden="true" />
+            {t('review.secureNote')}
+          </p>
         </>
       }
     >
@@ -218,13 +219,20 @@ export function ReviewPage() {
                               className="mt-1 min-h-11 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-body text-ink-900 outline-none focus:border-primary-700 focus:ring-2 focus:ring-primary-200"
                             />
                           ) : (
-                            <dd
-                              className={cn(
-                                'tabular text-body break-words',
-                                value ? 'font-semibold text-ink-900' : 'text-ink-500 italic',
+                            <dd className="mt-0.5">
+                              {value ? (
+                                <span className="tabular text-body font-semibold break-words text-ink-900">{value}</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={startEditingDetails}
+                                  disabled={isSubmitting}
+                                  className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl border border-dashed border-[#c99a2e] bg-[#fdf3dd] px-3 text-left text-small font-semibold text-[#5c3f00]"
+                                >
+                                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                                  {t('review.notDetectedAction')}
+                                </button>
                               )}
-                            >
-                              {value || t('review.notDetected')}
                             </dd>
                           )}
                         </div>
@@ -293,26 +301,17 @@ export function ReviewPage() {
           <p className="mt-3 text-small text-ink-600">{t('review.preferencesNote')}</p>
         </ReviewSection>
 
-        <ReviewSection
-          id="review-language"
-          title={t('review.languageSection')}
-          action={
-            <TextButton
-              onClick={() => navigate('/language')}
-              disabled={isSubmitting}
-              aria-label={`${t('review.change')}: ${t('review.languageSection')}`}
-            >
-              {t('review.change')}
-            </TextButton>
-          }
-        >
-          <p className="text-body text-ink-900">{language === 'en' ? 'English' : 'മലയാളം'}</p>
-        </ReviewSection>
 
-        <p className="mt-2 flex items-start gap-2.5 text-small text-ink-600">
-          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-ink-500" aria-hidden="true" />
-          {t('review.secureNote')}
-        </p>
+        <label className="mt-1 flex cursor-pointer items-start gap-3 px-0.5 text-body">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(event) => setConfirmed(event.target.checked)}
+            disabled={isSubmitting}
+            className="mt-0.5 size-[22px] shrink-0 accent-primary-700"
+          />
+          <span>{t('review.confirmCheckbox')}</span>
+        </label>
       </div>
     </AppShell>
   )

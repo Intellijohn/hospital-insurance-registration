@@ -40,6 +40,7 @@ interface SessionStore {
   language: LanguageCode | null
   contactPhone: string | null
   contactRelation: RelationToPatient | null
+  contactSignature: string | null
   documents: Record<DocumentTypeId, DocumentRecord>
   bedPreferences: BedPreferenceRecord[]
   bedPreferencesConfirmed: boolean
@@ -48,11 +49,13 @@ interface SessionStore {
 
   startOrResumeSession: () => { resumed: boolean }
   setLanguage: (language: LanguageCode) => void
-  setContactInfo: (phone: string, relation: RelationToPatient) => void
+  setContactInfo: (phone: string, relation: RelationToPatient, signature: string) => void
   setDocumentProcessing: (documentType: DocumentTypeId) => void
   setDocumentResult: (documentType: DocumentTypeId, patch: Partial<DocumentRecord>) => void
   clearDocument: (documentType: DocumentTypeId) => void
   setBedPreferenceRank: (rank: number, id: BedPreferenceId) => void
+  /** Replace the whole ranking; `ids` is most preferred first. */
+  setBedPreferenceOrder: (ids: BedPreferenceId[]) => void
   confirmBedPreferences: () => void
   setSubmissionStatus: (status: SubmissionStatus) => void
   setSubmissionResult: (result: SubmissionResult) => void
@@ -65,6 +68,7 @@ const initialState = {
   language: null as LanguageCode | null,
   contactPhone: null as string | null,
   contactRelation: null as RelationToPatient | null,
+  contactSignature: null as string | null,
   documents: createDefaultDocuments(),
   bedPreferences: createDefaultBedPreferences(),
   bedPreferencesConfirmed: false,
@@ -91,7 +95,8 @@ export const useSessionStore = create<SessionStore>()(
 
       setLanguage: (language) => set({ language }),
 
-      setContactInfo: (phone, relation) => set({ contactPhone: phone, contactRelation: relation }),
+      setContactInfo: (phone, relation, signature) =>
+        set({ contactPhone: phone, contactRelation: relation, contactSignature: signature }),
 
       setDocumentProcessing: (documentType) =>
         set((state) => ({
@@ -141,6 +146,8 @@ export const useSessionStore = create<SessionStore>()(
             }),
           }
         }),
+
+      setBedPreferenceOrder: (ids) => set({ bedPreferences: ids.map((id, index) => ({ id, rank: index + 1 })) }),
 
       confirmBedPreferences: () => set({ bedPreferencesConfirmed: true }),
 

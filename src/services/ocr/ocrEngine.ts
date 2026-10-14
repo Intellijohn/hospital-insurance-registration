@@ -1,6 +1,6 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js'
-import { prepareImage, type PreparedImage } from '@/services/ocr/imagePreprocess'
-import { recognizeOnServer } from '@/services/ocr/serverOcr'
+import { prepareImage, type ImageQuality, type PreparedImage } from '@/services/ocr/imagePreprocess'
+import { recognizeOnServer, type TextBounds } from '@/services/ocr/serverOcr'
 
 export type OcrLayout = 'card' | 'page'
 
@@ -9,6 +9,10 @@ export interface OcrResult {
   confidence: number
   /** Laplacian variance of the photo; low values mean it is blurry. Undefined if preprocessing failed. */
   sharpness?: number
+  /** Brightness / glare / resolution measurements of the photo. Undefined if preprocessing failed. */
+  quality?: ImageQuality
+  /** Only available from Azure; the Tesseract fallback doesn't report positions. */
+  textBounds?: TextBounds
 }
 
 /** If the first pass is at least this confident, the second (alternate) pass is skipped. */
@@ -68,13 +72,24 @@ export async function recognizeDocumentText(
   layout: OcrLayout = 'card',
 ): Promise<OcrResult> {
   try {
+    const startedAt = performance.now()
+    // Preprocessing (card edges, sharpness, lighting) doesn't depend on Azure, so run it alongside the upload
+    // instead of after it. Its result is cached for the Tesseract fallback and the final crop.
+    const preparing = preparedFor(imageDataUrl, layout)
+      .then((p) => ({ prepared: p, ms: performance.now() - startedAt }))
+      .catch(() => ({ prepared: undefined, ms: performance.now() - startedAt }))
     const server = await recognizeOnServer(imageDataUrl)
-    // Sharpness still comes from the local preprocessing so the blur check behaves the same.
-    const sharpness = await preparedFor(imageDataUrl, layout).then((p) => p.sharpness).catch(() => undefined)
+    const serverMs = performance.now() - startedAt
+    const { prepared, ms: prepareMs } = await preparing
     onProgress?.(100)
-    return { ...server, sharpness }
-  } catch {
+    console.info(
+      `[ocr] engine=azure confidence=${server.confidence.toFixed(1)} chars=${server.text.length} ` +
+        `azure=${Math.round(serverMs)}ms prepare=${Math.round(prepareMs)}ms total=${Math.round(performance.now() - startedAt)}ms`,
+    )
+    return { ...server, sharpness: prepared?.sharpness, quality: prepared?.quality }
+  } catch (error) {
     // Azure unreachable or failed: fall through to in-browser Tesseract.
+    console.warn('[ocr] Azure failed, falling back to Tesseract:', error)
   }
 
   const worker = await getWorker()
@@ -85,19 +100,42 @@ export async function recognizeDocumentText(
       prepared = await preparedFor(imageDataUrl, layout)
     } catch {
       // Preprocessing is an optimisation; fall back to the raw photo if the canvas work fails.
-      return await recognizeWith(worker, imageDataUrl, PSM.AUTO)
+      const raw = await recognizeWith(worker, imageDataUrl, PSM.AUTO)
+      console.info(`[ocr] engine=tesseract (raw photo) confidence=${raw.confidence.toFixed(1)}`)
+      return raw
     }
 
     const firstMode = layout === 'card' ? PSM.SINGLE_BLOCK : PSM.AUTO
     const first = await recognizeWith(worker, prepared.binary, firstMode)
-    if (first.confidence >= GOOD_ENOUGH_CONFIDENCE) return { ...first, sharpness: prepared.sharpness }
+    if (first.confidence >= GOOD_ENOUGH_CONFIDENCE) {
+      console.info(`[ocr] engine=tesseract confidence=${first.confidence.toFixed(1)}`)
+      return { ...first, sharpness: prepared.sharpness, quality: prepared.quality }
+    }
 
     const secondMode = layout === 'card' ? PSM.SPARSE_TEXT : PSM.AUTO
     const second = await recognizeWith(worker, prepared.gray, secondMode)
     const best = second.confidence > first.confidence ? second : first
-    return { ...best, sharpness: prepared.sharpness }
+    console.info(`[ocr] engine=tesseract (2 passes) confidence=${best.confidence.toFixed(1)}`)
+    return { ...best, sharpness: prepared.sharpness, quality: prepared.quality }
   } finally {
     activeProgressListener = null
+  }
+}
+
+const CROPPED_JPEG_QUALITY = 0.92
+
+/**
+ * The photo straightened and cropped to the card's edges, as a JPEG data URL. Reuses the preprocessing already
+ * done for OCR. Returns the original photo when the card wasn't detected, already fills the photo, or the layout
+ * isn't a card.
+ */
+export async function cropToCard(imageDataUrl: string, layout: OcrLayout): Promise<string> {
+  if (layout !== 'card') return imageDataUrl
+  try {
+    const prepared = await preparedFor(imageDataUrl, layout)
+    return prepared.cropped ? prepared.cropped.toDataURL('image/jpeg', CROPPED_JPEG_QUALITY) : imageDataUrl
+  } catch {
+    return imageDataUrl
   }
 }
 

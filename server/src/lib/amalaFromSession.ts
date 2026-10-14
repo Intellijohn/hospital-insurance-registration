@@ -71,8 +71,4 @@ export function amalaDataFromSession(documents: DocumentWithFields[]) {
   }
 }
 
-/** Legacy helper wrapping Aadhaar-only fields */
-export function amalaDataFromAadhaarFields(json: Prisma.JsonValue | null) {
-  return amalaDataFromSession([{ documentType: 'aadhaar', extractedFields: json }])
-}
 

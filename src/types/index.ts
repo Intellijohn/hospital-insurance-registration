@@ -80,6 +80,7 @@ export interface SessionState {
   language: LanguageCode | null
   contactPhone: string | null
   contactRelation: RelationToPatient | null
+  contactSignature: string | null
   documents: Record<DocumentTypeId, DocumentRecord>
   bedPreferences: BedPreferenceRecord[]
   submissionStatus: SubmissionStatus

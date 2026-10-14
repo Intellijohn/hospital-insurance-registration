@@ -1,13 +1,23 @@
-import { apiRequest } from '@/services/api/httpClient'
+import { ApiError, apiRequest } from '@/services/api/httpClient'
+import { registerSession } from '@/services/api/sessionApi'
 import { useSessionStore } from '@/state/sessionStore'
 import { loadImage } from '@/services/ocr/imagePreprocess'
 
 const UPLOAD_LONG_SIDE = 2000
 const UPLOAD_JPEG_QUALITY = 0.9
 
+/** Extent of the text on the photo, as fractions (0-1) of its width and height. */
+export interface TextBounds {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
 export interface ServerOcrResult {
   text: string
   confidence: number
+  textBounds?: TextBounds
 }
 
 /** Downscales to a sensible upload size; phone photos can be 10MB+. */
@@ -26,5 +36,17 @@ export async function recognizeOnServer(imageDataUrl: string): Promise<ServerOcr
   const sessionId = useSessionStore.getState().sessionId
   if (!sessionId) throw new Error('No session for server OCR')
   const image = await compressForUpload(imageDataUrl)
-  return apiRequest<ServerOcrResult>('/api/ocr', { method: 'POST', body: JSON.stringify({ sessionId, image }) })
+  const send = () =>
+    apiRequest<ServerOcrResult>('/api/ocr', { method: 'POST', body: JSON.stringify({ sessionId, image }) })
+  try {
+    return await send()
+  } catch (error) {
+    // Registration on the welcome page is fire-and-forget, so the API may never have heard of this session
+    // (e.g. it was down at that point). Registering is idempotent, so register now and retry once.
+    if (error instanceof ApiError && error.status === 404) {
+      await registerSession(sessionId)
+      return send()
+    }
+    throw error
+  }
 }

@@ -24,7 +24,7 @@ export function PrimaryButton({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex min-h-14 items-center justify-center gap-2.5 rounded-xl px-6 py-3 text-center text-body leading-snug font-semibold transition-[background-color,transform] duration-150',
+        'inline-flex min-h-14 items-center justify-center gap-2.5 rounded-2xl px-6 py-3 text-center text-body leading-snug font-bold transition-[background-color,transform] duration-150',
         fullWidth && 'w-full',
         loading
           ? 'cursor-progress bg-primary-800 text-white'
