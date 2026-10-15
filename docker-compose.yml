@@ -1,32 +1,13 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: hospital_intake_postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-hospital}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hospital}
-      POSTGRES_DB: ${POSTGRES_DB:-hospital_intake}
-    ports:
-      - '${POSTGRES_PORT:-5433}:5432'
-    volumes:
-      - hospital_intake_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-hospital}']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   api:
     build:
       context: ./server
     container_name: hospital_intake_api
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-hospital}:${POSTGRES_PASSWORD:-hospital}@postgres:5432/${POSTGRES_DB:-hospital_intake}?schema=public
+      # Azure PostgreSQL (amala_insurance, schema=amala) connection string from .env.
+      # Tables come from server/sql/*.sql, applied by hand; the container never changes the schema.
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env to the Azure PostgreSQL connection string}
       PORT: 4000
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
     ports:
@@ -51,6 +32,5 @@ services:
       - hospital_intake_caddy_config:/config
 
 volumes:
-  hospital_intake_pgdata:
   hospital_intake_caddy_data:
   hospital_intake_caddy_config:

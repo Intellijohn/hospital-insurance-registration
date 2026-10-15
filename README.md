@@ -1,3 +1,52 @@
+# Hospital patient registration
+
+## Database: Azure Database for PostgreSQL
+
+The API (`server/`, Express + Prisma) stores its data in the shared `amala_insurance` database on
+the Azure Database for PostgreSQL – Flexible Server `amala-prototype-pg`, inside the existing
+`amala` schema. That schema belongs to the Amala pre-authorisation app (`amala.cases`,
+`amala.documents`, … with its own `amala.schema_migrations`), so this app only adds tables of its
+own, all named `intake*`:
+
+| Table | Holds |
+| --- | --- |
+| `amala.intake` | One row per submitted patient: Aadhaar details (number encrypted), MEDISEP / policy IDs, and the admission fields staff fill in later. `amala_case_id` links to `amala.cases` once a case exists. |
+| `amala.intake_bed_preferences` | The patient's ranked bed choices. |
+| `amala.intake_sessions` | One row per registration in progress: language, contact phone, relation, signature, submission status. |
+| `amala.intake_documents` | Per-document OCR status and extracted fields while the patient registers. |
+
+### Connecting
+
+1. In the Azure portal, open the server → **Networking** → add a firewall rule for the public IP
+   of every machine that runs the API (your dev machine, the hospital server).
+2. Put the connection string in `server/.env` (for `npm run dev`) and the root `.env` (for
+   `docker compose`):
+
+   ```
+   DATABASE_URL="postgresql://amalapgadmin:<password>@amala-prototype-pg.postgres.database.azure.com:5432/amala_insurance?sslmode=require&schema=amala&connect_timeout=30"
+   ```
+
+   URL-encode special characters in the password (`@` → `%40`, `$` → `%24`, `#` → `%23`).
+   `schema=amala` is what makes Prisma read and write the `amala.intake*` tables.
+
+### Changing the tables
+
+Schema changes are plain SQL files in `server/sql/`, reviewed and applied by hand once:
+
+```
+cd server
+npx prisma db execute --file sql/001_amala_intake_tables.sql
+```
+
+Keep `prisma/schema.prisma` in step with them, then run `npx prisma generate`.
+
+**Never run `prisma migrate dev`, `prisma migrate deploy`, `prisma migrate reset` or
+`prisma db push` against this database.** They treat every table they don't know about (all of
+the Amala app's tables) as drift and offer to drop or reset them. `server/prisma/migrations/`
+is the history of the old local database only.
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

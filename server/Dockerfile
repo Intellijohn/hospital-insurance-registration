@@ -24,4 +24,5 @@ RUN npx prisma generate
 COPY --from=base /app/dist ./dist
 
 EXPOSE 4000
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
+# The shared Azure database is changed only through reviewed server/sql/*.sql files, never on start-up.
+CMD ["node", "dist/index.js"]

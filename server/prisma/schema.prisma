@@ -10,6 +10,8 @@ generator client {
 enum LanguageCode {
   en
   ml
+
+  @@map("intake_language_code")
 }
 
 enum DocumentTypeId {
@@ -17,6 +19,8 @@ enum DocumentTypeId {
   insuranceCard
   policyDocument
   labReport
+
+  @@map("intake_document_type")
 }
 
 enum DocumentStatus {
@@ -26,11 +30,15 @@ enum DocumentStatus {
   retake_required
   review_required
   failed
+
+  @@map("intake_document_status")
 }
 
 enum CaptureMethod {
   camera
   upload
+
+  @@map("intake_capture_method")
 }
 
 enum BedPreferenceId {
@@ -38,6 +46,8 @@ enum BedPreferenceId {
   single
   deluxe
   superDeluxe
+
+  @@map("intake_bed_type")
 }
 
 enum RelationToPatient {
@@ -48,6 +58,8 @@ enum RelationToPatient {
   sibling
   relative
   other
+
+  @@map("intake_relation_to_patient")
 }
 
 enum SubmissionStatus {
@@ -55,6 +67,8 @@ enum SubmissionStatus {
   submitting
   submitted
   failed
+
+  @@map("intake_submission_status")
 }
 
 model Session {
@@ -74,7 +88,7 @@ model Session {
   bedPreferences BedPreference[]
   amala          Amala?
 
-  @@map("sessions")
+  @@map("intake_sessions")
 }
 
 model Document {
@@ -93,7 +107,7 @@ model Document {
   updatedAt            DateTime       @updatedAt
 
   @@unique([sessionId, documentType])
-  @@map("documents")
+  @@map("intake_documents")
 }
 
 model BedPreference {
@@ -105,7 +119,7 @@ model BedPreference {
 
   @@unique([sessionId, bedType])
   @@unique([sessionId, rank])
-  @@map("bed_preferences")
+  @@map("intake_bed_preferences")
 }
 
 // One row per patient. Created from the patient's submission (name, date of birth, address and
@@ -124,7 +138,9 @@ model Amala {
   department      String?
   policyId                String?   @map("policy_id")
   medisepId               String?   @map("medisep_id")
-  caseId                  String?   @map("case_id")
+  caseId                  String?   @map("medisep_case_id")
+  // amala.cases row for this patient once staff open one (that link is a SQL-only foreign key).
+  amalaCaseId             String?   @map("amala_case_id") @db.Uuid
   roomDays                Int?      @map("room_days")
   proposedLineOfTreatment String?   @map("proposed_line_of_treatment")
   investigationDetails    String?   @map("investigation_details")
@@ -137,6 +153,6 @@ model Amala {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  @@map("amala")
+  @@map("intake")
 }
 
