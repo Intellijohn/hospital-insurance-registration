@@ -16,6 +16,7 @@
   "type": "module",
   "private": "true",
   "dependencies": {
+    "@azure/storage-blob": "^12.34.0",
     "@prisma/client": "^6.19.3",
     "cors": "^2.8.6",
     "express": "^5.2.1",

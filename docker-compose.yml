@@ -8,6 +8,9 @@ services:
       # Azure PostgreSQL (amala_insurance, schema=amala) connection string from .env.
       # Tables come from server/sql/*.sql, applied by hand; the container never changes the schema.
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env to the Azure PostgreSQL connection string}
+      AADHAAR_ENCRYPTION_KEY: ${AADHAAR_ENCRYPTION_KEY:?set AADHAAR_ENCRYPTION_KEY in .env (same value as server/.env)}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:?set AZURE_STORAGE_CONNECTION_STRING in .env}
+      AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:?set AZURE_STORAGE_CONTAINER in .env to your existing container}
       PORT: 4000
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
     ports:

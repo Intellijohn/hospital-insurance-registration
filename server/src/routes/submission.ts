@@ -4,6 +4,19 @@ import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
 import { REQUIRED_DOCUMENT_TYPE_IDS, SATISFIED_DOCUMENT_STATUSES } from '../lib/constants.js'
 import { amalaDataFromSession } from '../lib/amalaFromSession.js'
+import { copyPdf, deletePdf, PENDING_PDF_PREFIX } from '../lib/blobStorage.js'
+
+const PDF_FILE_LABELS: Record<string, string> = { aadhaar: 'aadhaar', insuranceCard: 'insurance-card' }
+
+/**
+ * Blob folder for a patient: <MEDISEP ID>_<first name from Aadhaar>, e.g. "1234567890_Rahul", reduced to
+ * characters that are safe in a blob name. Either part falls back when the card didn't give it to us.
+ */
+export function patientFolder(medisepId: string | null, patientName: string | null): string {
+  const id = medisepId?.replace(/[^A-Za-z0-9-]/g, '') || 'no-medisep-id'
+  const firstName = patientName?.trim().split(/\s+/)[0]?.replace(/[^A-Za-z]/g, '')
+  return firstName ? `${id}_${firstName}` : id
+}
 
 export const submissionRouter = Router({ mergeParams: true })
 
@@ -40,7 +53,18 @@ submissionRouter.post(
     // submission, so a submitted session always has its record.
     const amalaData = amalaDataFromSession(session.documents)
 
+    // Copy the pending PDFs into <MEDISEP ID>_<first name>/<reference>-<document>.pdf before recording the submission, so a
+    // submitted session never points at a missing file. The pending copies are removed once it's recorded.
+    const folder = patientFolder(amalaData.medisepId, amalaData.patientName)
+    const pdfMoves = session.documents.flatMap((doc) =>
+      doc.pdfBlobName?.startsWith(PENDING_PDF_PREFIX)
+        ? [{ id: doc.id, from: doc.pdfBlobName, to: `${folder}/${referenceId}-${PDF_FILE_LABELS[doc.documentType] ?? doc.documentType}.pdf` }]
+        : [],
+    )
+    for (const move of pdfMoves) await copyPdf(move.from, move.to)
+
     await prisma.$transaction([
+      ...pdfMoves.map((move) => prisma.document.update({ where: { id: move.id }, data: { pdfBlobName: move.to } })),
       prisma.session.update({
         where: { id: sessionId },
         data: { submissionStatus: 'submitted', submissionReferenceId: referenceId, submittedAt },
@@ -51,6 +75,10 @@ submissionRouter.post(
         update: amalaData,
       }),
     ])
+
+    for (const move of pdfMoves) {
+      await deletePdf(move.from).catch((error) => console.warn(`[submit] couldn't remove pending PDF ${move.from}:`, error))
+    }
 
     res.json({ referenceId, submittedAt: submittedAt.toISOString() })
   }),

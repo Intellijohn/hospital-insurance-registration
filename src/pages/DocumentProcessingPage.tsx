@@ -12,6 +12,7 @@ import {
   type DocumentProcessResult,
 } from '@/services/api/documentApi'
 import { syncDocumentResult } from '@/services/api/sessionApi'
+import { buildDocumentPdf, PDF_DOCUMENT_TYPES, uploadDocumentPdf } from '@/services/api/documentPdfApi'
 import type { CaptureMethod, CapturedFile, CapturedSideResult, DocumentSide, DocumentTypeId } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
@@ -146,12 +147,24 @@ export function DocumentProcessingPage() {
             onProgress: setProgress,
           })
 
-    run.then(async (outcome) => {
+    run.then(async (processed) => {
+      let outcome = processed
       const capturedAt = new Date().toISOString()
       const isImage = file.mimeType !== 'application/pdf'
       // Photos are cropped to the card edges (the front side was already cropped at its own step).
       const croppedSource =
         outcome.outcome === 'accepted' && isImage ? await cropToCard(file.dataUrl, meta.captureFrame) : file.dataUrl
+      // Aadhaar (front + back) and the insurance card are kept as a PDF in Blob Storage; the document only
+      // counts as accepted once that PDF is stored, otherwise the patient is asked to try again.
+      if (outcome.outcome === 'accepted' && PDF_DOCUMENT_TYPES.includes(documentType as DocumentTypeId)) {
+        try {
+          const pdf = await buildDocumentPdf(isBackStep && frontState ? [frontState.dataUrl, croppedSource] : [croppedSource])
+          await uploadDocumentPdf(sessionId, documentType as DocumentTypeId, pdf)
+        } catch (error) {
+          console.warn('Document PDF upload failed', error)
+          outcome = { outcome: 'failed' }
+        }
+      }
       // The document's thumbnail is the front side for two-sided documents.
       const previewSource =
         outcome.outcome === 'accepted' ? (isBackStep && frontState ? frontState.dataUrl : croppedSource) : undefined

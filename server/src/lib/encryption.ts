@@ -3,7 +3,9 @@ import crypto from 'node:crypto'
 const ALGORITHM = 'aes-256-cbc'
 
 function getEncryptionKey(): Buffer {
-  const secret = process.env.AADHAAR_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || 'default_aadhaar_secret_key_32bytes_long!'
+  const secret = process.env.AADHAAR_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY
+  // No built-in fallback: a key everyone can read from the source would make the encryption pointless.
+  if (!secret) throw new Error('AADHAAR_ENCRYPTION_KEY is not set')
   return crypto.createHash('sha256').update(secret).digest()
 }
 

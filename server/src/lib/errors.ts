@@ -19,6 +19,12 @@ export function errorMiddleware(err: unknown, _req: Request, res: Response, _nex
     res.status(err.status).json({ error: err.message })
     return
   }
+  // Body-parser errors (e.g. 413 for a PDF over the size limit) carry a safe-to-show status and type.
+  const parserError = err as { expose?: boolean; status?: number; type?: string }
+  if (parserError.expose && typeof parserError.status === 'number' && parserError.status < 500) {
+    res.status(parserError.status).json({ error: parserError.type ?? 'bad_request' })
+    return
+  }
   console.error(err)
   res.status(500).json({ error: 'internal_error' })
 }

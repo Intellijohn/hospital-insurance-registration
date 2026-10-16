@@ -104,6 +104,12 @@ model Document {
   rejectionDetailKey   String?
   extractedFields      Json?
   documentReference    String?
+  // The accepted document as a PDF in Azure Blob Storage (Aadhaar front + back, insurance card).
+  pdfBlobContainer     String?
+  pdfBlobName          String?
+  pdfByteSize          Int?
+  pdfSha256            String?
+  pdfUploadedAt        DateTime?
   updatedAt            DateTime       @updatedAt
 
   @@unique([sessionId, documentType])

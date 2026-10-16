@@ -45,6 +45,36 @@ Keep `prisma/schema.prisma` in step with them, then run `npx prisma generate`.
 the Amala app's tables) as drift and offer to drop or reset them. `server/prisma/migrations/`
 is the history of the old local database only.
 
+## Document PDFs: Azure Blob Storage
+
+When the Aadhaar (front + back) or the insurance card is accepted, the phone turns the cropped photos
+into one A4 PDF per document (an uploaded PDF is kept as is) and uploads it to the existing
+`preauth-documents` container in the `queryamala` storage account. The app never creates storage
+accounts or containers; set `AZURE_STORAGE_CONNECTION_STRING` and `AZURE_STORAGE_CONTAINER` in
+`server/.env` and `.env`.
+
+```
+preauth-documents/
+├── pending-intake/<session>/aadhaar.pdf            while the patient is registering
+└── <MEDISEP ID>_<FirstName>/                       after Submit
+    ├── <reference>-aadhaar.pdf
+    └── <reference>-insurance-card.pdf
+```
+
+- Uploads are checked server-side: real PDF, at most 100 MB, only Aadhaar and insurance card, and
+  not after the session is submitted.
+- Submit copies the pending PDFs into the patient's folder before it records the submission, then
+  deletes the pending copies. Blob name, size and SHA-256 are kept on `amala.intake_documents`.
+- Without a MEDISEP ID the folder is `no-medisep-id[_<FirstName>]`.
+- PDFs of registrations that are never submitted stay under `pending-intake/`; a lifecycle
+  management rule on that prefix should delete them after a few days.
+
+## Aadhaar encryption key
+
+`AADHAAR_ENCRYPTION_KEY` (same value in `server/.env` and `.env`) encrypts every stored Aadhaar
+number. The API refuses to start without it. Back it up: if it is lost or changed, stored numbers
+can never be decrypted.
+
 ---
 
 # React + TypeScript + Vite
