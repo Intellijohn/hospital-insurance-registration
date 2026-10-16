@@ -8,10 +8,17 @@ import { submissionRouter } from './routes/submission.js'
 import { ocrRouter } from './routes/ocr.js'
 import { amalaRouter } from './routes/amala.js'
 import { errorMiddleware } from './lib/errors.js'
+import { assertEncryptionConfigured } from './lib/encryption.js'
+import { isStaffAuthConfigured } from './lib/staffAuth.js'
 
-if (!process.env.AADHAAR_ENCRYPTION_KEY && !process.env.ENCRYPTION_KEY) {
-  console.error('AADHAAR_ENCRYPTION_KEY is not set; refusing to start without it (see server/.env.example).')
+try {
+  assertEncryptionConfigured()
+} catch (error) {
+  console.error(`${(error as Error).message}; refusing to start (see server/.env.example).`)
   process.exit(1)
+}
+if (!isStaffAuthConfigured()) {
+  console.warn('STAFF_API_KEY is missing or shorter than 32 characters; /api/amala will answer 503 (see server/.env.example).')
 }
 
 const PORT = Number(process.env.PORT ?? 4000)

@@ -1,11 +1,14 @@
 import type { Amala } from '@prisma/client'
-import { Router, type Request } from 'express'
+import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
 import { encryptAadhaar, decryptAadhaar, maskAadhaar } from '../lib/encryption.js'
+import { isStaff, requireStaff } from '../lib/staffAuth.js'
 
 export const amalaRouter = Router()
+// Staff only: every route below needs a valid STAFF_API_KEY bearer token.
+amalaRouter.use(requireStaff)
 
 const aadhaarRegex = /^[0-9]{12}$/
 
@@ -56,15 +59,10 @@ const createAmalaSchema = z.object({
 
 const updateAmalaSchema = createAmalaSchema.partial()
 
-function isAuthorizedForUnmask(req: Request): boolean {
+// Masked by default; staff opt in to the full number with ?unmask=true.
+function isAuthorizedForUnmask(req: Request, res: Response): boolean {
   const unmaskQuery = req.query.unmask
-  const unmaskHeader = req.headers['x-unmask-aadhaar']
-  return (
-    unmaskQuery === 'true' ||
-    unmaskQuery === '1' ||
-    (Array.isArray(unmaskQuery) && unmaskQuery.includes('true')) ||
-    unmaskHeader === 'true'
-  )
+  return isStaff(res) && (unmaskQuery === 'true' || unmaskQuery === '1')
 }
 
 function processAadhaarOutput(encryptedAadhaar: string | null, isAuthorized: boolean): string | null {
@@ -112,7 +110,7 @@ amalaRouter.post(
       },
     })
 
-    const isAuthorized = isAuthorizedForUnmask(req)
+    const isAuthorized = isAuthorizedForUnmask(req, res)
     res.status(201).json({
       ...record,
       aadhaarNumber: processAadhaarOutput(record.aadhaarNumber, isAuthorized),
@@ -128,7 +126,7 @@ amalaRouter.get(
       orderBy: { createdAt: 'desc' },
     })
 
-    const isAuthorized = isAuthorizedForUnmask(req)
+    const isAuthorized = isAuthorizedForUnmask(req, res)
     const result = records.map((record: Amala) => ({
       ...record,
       aadhaarNumber: processAadhaarOutput(record.aadhaarNumber, isAuthorized),
@@ -151,7 +149,7 @@ amalaRouter.get(
       throw new HttpError(404, 'Amala record not found')
     }
 
-    const isAuthorized = isAuthorizedForUnmask(req)
+    const isAuthorized = isAuthorizedForUnmask(req, res)
     res.json({
       ...record,
       aadhaarNumber: processAadhaarOutput(record.aadhaarNumber, isAuthorized),
@@ -203,7 +201,7 @@ amalaRouter.put(
       data: updateData,
     })
 
-    const isAuthorized = isAuthorizedForUnmask(req)
+    const isAuthorized = isAuthorizedForUnmask(req, res)
     res.json({
       ...updated,
       aadhaarNumber: processAadhaarOutput(updated.aadhaarNumber, isAuthorized),

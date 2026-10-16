@@ -71,9 +71,59 @@ preauth-documents/
 
 ## Aadhaar encryption key
 
-`AADHAAR_ENCRYPTION_KEY` (same value in `server/.env` and `.env`) encrypts every stored Aadhaar
-number. The API refuses to start without it. Back it up: if it is lost or changed, stored numbers
-can never be decrypted.
+Aadhaar numbers (in `amala.intake.aadhaarNumber` and the `fields.aadhaarNumber` entry of
+`amala.intake_documents.extractedFields`) are encrypted with a keyring, set identically in
+`server/.env` and `.env`:
+
+| Variable | Meaning |
+| --- | --- |
+| `AADHAAR_ENCRYPTION_KEY_ID` | Id of the active key, e.g. `k2`. New values are encrypted with it. |
+| `AADHAAR_ENCRYPTION_KEY` | The active key. The API refuses to start without it. |
+| `AADHAAR_PREVIOUS_ENCRYPTION_KEYS` | Retired keys, `id:secret,id:secret`, used only to decrypt older values. |
+
+Values are stored as `v2:<keyId>:…` (AES-256-GCM). Values from before key ids (`<iv>:<data>`,
+AES-256-CBC) are still read, by trying each configured key.
+
+### Rotating the key
+
+Never replace or delete the old key in place; values encrypted with it would become unreadable.
+
+1. Generate a new key and give it a new id:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+2. Make it active (`AADHAAR_ENCRYPTION_KEY_ID` / `AADHAAR_ENCRYPTION_KEY`) and move the old key,
+   unchanged, into `AADHAAR_PREVIOUS_ENCRYPTION_KEYS` under its old id. Do this in both `.env` files
+   and restart the API. Old and new values both work from this point.
+3. `cd server && npm run aadhaar:rotate` (dry run) must report `cannot decrypt: 0`.
+4. `npm run aadhaar:rotate -- --apply` re-encrypts the old values in one transaction, verifies each
+   one, and commits. A second dry run should report `Nothing to re-encrypt`. In the API container
+   the command is `node dist/scripts/rotateAadhaarKey.js [--apply]`.
+5. Back up the new key. Keep the previous key and its backup until you are sure no other copy of the
+   data (database backups, exports) still needs it.
+
+Rotation log: `k1` (2026-10-15) → `k2` (2026-10-16), 4 values re-encrypted.
+
+## Staff API (`/api/amala`)
+
+The staff routes under `/api/amala` (list, read, create, update, delete intake records) need a
+shared staff key. The patient routes (`/api/sessions/*`, `/api/ocr`) stay open, since patients
+register from their phones without logging in.
+
+| Variable | Meaning |
+| --- | --- |
+| `STAFF_API_KEY` | Shared staff key, at least 32 characters, in `server/.env` and `.env`. Without it `/api/amala` answers 503. |
+
+Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and send
+it on every request:
+
+```bash
+curl -H "Authorization: Bearer $STAFF_API_KEY" http://localhost:4000/api/amala
+```
+
+- No key or a wrong key gets 401.
+- Aadhaar numbers come back masked. Add `?unmask=true` to get the full number; that only works
+  with a valid staff key. Treat unmasked responses as sensitive and don't log them.
+- To rotate, set a new value in both `.env` files and restart the API; the old key stops working
+  immediately.
 
 ---
 
