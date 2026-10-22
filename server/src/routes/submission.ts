@@ -36,8 +36,6 @@ submissionRouter.post(
       return
     }
 
-    if (!session.language) throw new HttpError(422, 'language_not_selected')
-
     const satisfiedTypes = new Set(
       session.documents.filter((doc) => SATISFIED_DOCUMENT_STATUSES.has(doc.status)).map((doc) => doc.documentType),
     )
@@ -67,7 +65,8 @@ submissionRouter.post(
       ...pdfMoves.map((move) => prisma.document.update({ where: { id: move.id }, data: { pdfBlobName: move.to } })),
       prisma.session.update({
         where: { id: sessionId },
-        data: { submissionStatus: 'submitted', submissionReferenceId: referenceId, submittedAt },
+        // Sessions created before English became the stored default have no language; they used the app's default.
+        data: { submissionStatus: 'submitted', submissionReferenceId: referenceId, submittedAt, language: session.language ?? 'en' },
       }),
       prisma.amala.upsert({
         where: { sessionId },

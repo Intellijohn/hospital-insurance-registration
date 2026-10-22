@@ -17,11 +17,19 @@ sessionsRouter.post(
   asyncHandler(async (req, res) => {
     const { sessionId } = createSessionSchema.parse(req.body)
 
-    const session = await prisma.session.upsert({
-      where: { id: sessionId },
-      update: {},
-      create: { id: sessionId },
-      include: includeRelations,
+    // Registering is idempotent, but two requests for a new session at once (the browser registers it from more than one
+    // place) can both try to create it; the loser hits the unique constraint and simply reads what the winner created.
+    const register = () =>
+      prisma.session.upsert({
+        where: { id: sessionId },
+        update: {},
+        // The app starts in English, and the browser only reports the language when it changes.
+        create: { id: sessionId, language: 'en' },
+        include: includeRelations,
+      })
+    const session = await register().catch((error: { code?: string }) => {
+      if (error?.code === 'P2002') return register()
+      throw error
     })
 
     res.status(200).json(serializeSession(session))

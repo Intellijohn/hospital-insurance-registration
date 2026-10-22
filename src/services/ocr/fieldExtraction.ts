@@ -8,6 +8,9 @@ export interface FieldExtractionResult {
 }
 
 const DATE_PATTERN = /\b(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\b/
+const DOB_LABEL_PATTERN = /\b(?:DOB|D\.O\.B|DATE\s+OF\s+BIRTH|YEAR\s+OF\s+BIRTH|YOB)\b/i
+// Aadhaar cards also print an issue or download date, which must not be mistaken for the date of birth.
+const NON_BIRTH_DATE_LINE_PATTERN = /\b(?:ISSUE|DOWNLOAD|PRINT|GENERATED)\b/i
 // Some Aadhaar cards print only "Year of Birth: 1985" instead of a full date.
 const YEAR_OF_BIRTH_PATTERN = /\b(?:YEAR\s+OF\s+BIRTH|YOB)\b\D{0,12}((?:19|20)\d{2})\b/i
 // [ \t] rather than \s so a match can't span lines and glue a year onto the next line's digits.
@@ -78,7 +81,20 @@ function cleanNameLine(line: string): string {
 
 function isPlausibleName(candidate: string): boolean {
   const words = candidate.split(' ').filter((word) => word.length > 1)
-  return candidate.length >= 3 && words.length >= 1 && !/GOVERNMENT|INDIA|AADHAAR|MALE|FEMALE|BIRTH|DOB|UNIQUE|AUTHORITY|MOTHER|FATHER|HUSBAND|WIFE|GUARDIAN/i.test(candidate)
+  return candidate.length >= 3 && words.length >= 1 && !/GOVERNMENT|INDIA|AADHAAR|MALE|FEMALE|BIRTH|DOB|DATE|DOWNLOAD|ISSUE|ADDRESS|UNIQUE|AUTHORITY|MOTHER|FATHER|HUSBAND|WIFE|GUARDIAN/i.test(candidate)
+}
+
+function findBirthLineIndex(lines: string[]): number {
+  const labelled = lines.findIndex((line) => DOB_LABEL_PATTERN.test(line))
+  if (labelled >= 0) return labelled
+  return lines.findIndex((line) => DATE_PATTERN.test(line) && !NON_BIRTH_DATE_LINE_PATTERN.test(line))
+}
+
+/** The date on the DOB line, else the first date that is not an issue or download date. */
+function matchAadhaarDob(text: string): string | undefined {
+  const lines = text.split(/\r?\n/)
+  const index = findBirthLineIndex(lines)
+  return index >= 0 ? DATE_PATTERN.exec(lines[index])?.[1] : undefined
 }
 
 /**
@@ -87,7 +103,7 @@ function isPlausibleName(candidate: string): boolean {
  */
 function matchAadhaarName(text: string): string | undefined {
   const lines = text.split(/\r?\n/)
-  const dobIndex = lines.findIndex((line) => /\b(?:DOB|D\.O\.B|DATE\s+OF\s+BIRTH|YEAR\s+OF\s+BIRTH|YOB)\b/i.test(line) || DATE_PATTERN.test(line))
+  const dobIndex = findBirthLineIndex(lines)
   const candidates = dobIndex > 0 ? lines.slice(0, dobIndex).reverse() : lines
   for (const line of candidates) {
     const cleaned = cleanNameLine(line)
@@ -215,7 +231,7 @@ export function extractFieldsForDocument(documentType: DocumentTypeId, ocrText: 
     case 'aadhaar': {
       const aadhaarNumber = matchAadhaarNumber(ocrText)
       const name = matchAadhaarName(ocrText)
-      const dob = DATE_PATTERN.exec(ocrText)?.[1] ?? YEAR_OF_BIRTH_PATTERN.exec(ocrText)?.[1]
+      const dob = matchAadhaarDob(ocrText) ?? YEAR_OF_BIRTH_PATTERN.exec(ocrText)?.[1]
       const address = matchAddress(ocrText)
       fields.push(
         ...([

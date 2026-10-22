@@ -1,15 +1,15 @@
 import { useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { LockKeyhole, Pencil, Plus } from 'lucide-react'
+import { LockKeyhole } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
+import { cn } from '@/utils/cn'
 import { useSessionStore } from '@/state/sessionStore'
 import { contactInfoComplete, requiredDocumentsSatisfied } from '@/utils/workflow'
 import { DOCUMENT_CHECKLIST } from '@/utils/documentMeta'
 import { BED_PREFERENCE_META_BY_ID } from '@/utils/bedPreferenceMeta'
 import { RELATION_OPTIONS } from '@/utils/relationMeta'
 import { submitIntake } from '@/services/api/submissionApi'
-import { syncDocumentResult } from '@/services/api/sessionApi'
+import { registerSession, syncDocumentResult, syncSessionLanguage } from '@/services/api/sessionApi'
 import { ApiError } from '@/services/api/httpClient'
 import type { DocumentTypeId, ExtractedField } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
@@ -46,9 +46,8 @@ export function ReviewPage() {
   const inFlightRef = useRef(false)
 
   const [confirmed, setConfirmed] = useState(false)
-  const [editingDetails, setEditingDetails] = useState(false)
+  // Every detail is a text box. Edits wait here, keyed by document and field, until they are saved or discarded.
   const [draftValues, setDraftValues] = useState<Record<string, string>>({})
-  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
 
   // Only the identity documents (aadhaar, insuranceCard) get a fixed field list so the
   // section stays visible — with blanks the patient can fill in — even when OCR found nothing.
@@ -67,44 +66,36 @@ export function ReviewPage() {
 
   const draftKey = (docId: DocumentTypeId, labelKey: string) => `${docId}:${labelKey}`
 
-  /** Opens all detail fields for editing; `focusKey` is the field the patient tapped. */
-  const startEditingDetails = (focusKey?: string) => {
-    const draft: Record<string, string> = {}
-    detailDocuments.forEach((meta) => {
-      fieldKeysFor(meta.id).forEach((labelKey) => {
-        draft[draftKey(meta.id, labelKey)] = valueFor(meta.id, labelKey)
-      })
-    })
-    // Render the inputs synchronously so the tapped one can be focused inside the same tap, which is what lets
-    // mobile browsers (iOS Safari especially) open the keyboard.
-    flushSync(() => {
-      setDraftValues(draft)
-      setEditingDetails(true)
-    })
-    if (focusKey) inputRefs.current[focusKey]?.focus()
-  }
+  const shownValue = (docId: DocumentTypeId, labelKey: string): string =>
+    draftValues[draftKey(docId, labelKey)] ?? valueFor(docId, labelKey)
 
-  const cancelEditingDetails = () => setEditingDetails(false)
+  const changedDocuments = detailDocuments.filter((meta) =>
+    fieldKeysFor(meta.id).some((labelKey) => shownValue(meta.id, labelKey).trim() !== valueFor(meta.id, labelKey)),
+  )
+  const detailsDirty = changedDocuments.length > 0
 
-  const saveEditingDetails = () => {
-    detailDocuments.forEach((meta) => {
+  const discardDetailEdits = () => setDraftValues({})
+
+  /** Saves the edited details to the browser and the server. */
+  const saveDetailEdits = async () => {
+    const syncs = changedDocuments.map((meta) => {
       const updatedFields: ExtractedField[] = fieldKeysFor(meta.id)
-        .map((labelKey) => ({ labelKey, value: (draftValues[draftKey(meta.id, labelKey)] ?? '').trim() }))
+        .map((labelKey) => ({ labelKey, value: shownValue(meta.id, labelKey).trim() }))
         .filter((field) => field.value.length > 0)
       setDocumentResult(meta.id, { extractedFields: updatedFields })
-      if (sessionId) {
-        const record = documents[meta.id]
-        syncDocumentResult(sessionId, meta.id, {
-          status: record.status,
-          captureMethod: record.captureMethod,
-          capturedAt: record.capturedAt,
-          rejection: record.rejection,
-          extractedFields: updatedFields,
-          documentReference: record.documentReference,
-        }).catch(() => console.warn('Document fields sync failed'))
-      }
+      if (!sessionId) return Promise.resolve()
+      const record = documents[meta.id]
+      return syncDocumentResult(sessionId, meta.id, {
+        status: record.status,
+        captureMethod: record.captureMethod,
+        capturedAt: record.capturedAt,
+        rejection: record.rejection,
+        extractedFields: updatedFields,
+        documentReference: record.documentReference,
+      }).catch(() => console.warn('Document fields sync failed'))
     })
-    setEditingDetails(false)
+    setDraftValues({})
+    await Promise.all(syncs)
   }
 
   const orderedBedPreferences = useMemo(
@@ -125,6 +116,12 @@ export function ReviewPage() {
     setSubmitError(null)
     setSubmissionStatus('submitting')
     try {
+      // Anything typed but not saved yet goes with the submission.
+      if (detailsDirty) await saveDetailEdits()
+      // The welcome page registers the session and saves the language without waiting, and skips the language when
+      // the default is kept. Both are idempotent, so make sure the server has them before it checks the submission.
+      await registerSession(sessionId)
+      if (language) await syncSessionLanguage(sessionId, language)
       const result = await submitIntake(sessionId)
       setSubmissionResult(result)
       navigate('/success')
@@ -182,82 +179,63 @@ export function ReviewPage() {
           id="review-details"
           title={t('review.detailsSection')}
           description={detailDocuments.length > 0 ? t('review.detailsHint') : undefined}
-          action={
-            // While editing, Save/Cancel sit below the fields: two text buttons beside the title don't fit in Malayalam.
-            detailDocuments.length > 0 && !editingDetails ? (
-              <TextButton
-                onClick={() => startEditingDetails()}
-                disabled={isSubmitting}
-                aria-label={`${t('review.edit')}: ${t('review.detailsSection')}`}
-              >
-                {t('review.edit')}
-              </TextButton>
-            ) : undefined
-          }
         >
           {detailDocuments.length === 0 ? (
             <p className="text-small text-ink-600">{t('review.noDetails')}</p>
           ) : (
-            <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-6">
               {detailDocuments.map((meta) => (
                 <div key={meta.id}>
-                  <p className="mb-2 text-small font-semibold text-ink-700">{t(meta.titleKey)}</p>
-                  <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                  <p className="mb-3 text-small font-bold tracking-wider text-ink-600 uppercase">{t(meta.titleKey)}</p>
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
                     {fieldKeysFor(meta.id).map((labelKey) => {
-                      const value = valueFor(meta.id, labelKey)
-                      const key = draftKey(meta.id, labelKey)
+                      const value = shownValue(meta.id, labelKey)
+                      const isAddress = labelKey === 'fields.address'
+                      const inputId = `detail-${meta.id}-${labelKey}`
+                      const boxClass = cn(
+                        'mt-1.5 w-full rounded-xl border-[1.5px] px-3.5 py-2.5 text-body font-medium text-ink-900 outline-none transition-colors placeholder:font-normal placeholder:text-ink-500 focus:border-primary-700 focus:ring-2 focus:ring-primary-200 disabled:opacity-60',
+                        value.trim() === '' ? 'border-[#c99a2e] bg-[#fdf3dd]' : 'border-ink-300 bg-white',
+                      )
+                      const onChange = (next: string) =>
+                        setDraftValues((prev) => ({ ...prev, [draftKey(meta.id, labelKey)]: next }))
                       return (
-                        <div key={labelKey} className="min-w-0">
-                          <dt className="text-small text-ink-600">{t(labelKey)}</dt>
-                          {editingDetails ? (
-                            <input
-                              ref={(element) => {
-                                inputRefs.current[key] = element
-                              }}
-                              type="text"
-                              aria-label={t(labelKey)}
-                              value={draftValues[key] ?? ''}
-                              onChange={(event) => setDraftValues((prev) => ({ ...prev, [key]: event.target.value }))}
-                              className="mt-1 min-h-11 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-body text-ink-900 outline-none focus:border-primary-700 focus:ring-2 focus:ring-primary-200"
+                        <div key={labelKey} className={cn('min-w-0', isAddress && 'sm:col-span-2')}>
+                          <label htmlFor={inputId} className="text-small font-semibold text-ink-700">
+                            {t(labelKey)}
+                          </label>
+                          {isAddress ? (
+                            <textarea
+                              id={inputId}
+                              rows={4}
+                              value={value}
+                              disabled={isSubmitting}
+                              placeholder={t('review.notDetectedPlaceholder')}
+                              onChange={(event) => onChange(event.target.value)}
+                              className={cn(boxClass, 'min-h-28 resize-y leading-relaxed')}
                             />
                           ) : (
-                            <dd className="mt-0.5">
-                              {value ? (
-                                <button
-                                  type="button"
-                                  onClick={() => startEditingDetails(key)}
-                                  disabled={isSubmitting}
-                                  aria-label={`${t('review.edit')}: ${t(labelKey)}`}
-                                  className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 text-left transition-colors hover:bg-ink-50 active:bg-ink-100 disabled:cursor-not-allowed"
-                                >
-                                  <span className="tabular min-w-0 flex-1 text-body font-semibold break-words text-ink-900">{value}</span>
-                                  <Pencil className="size-4 shrink-0 text-ink-400 group-hover:text-primary-700" aria-hidden="true" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => startEditingDetails(key)}
-                                  disabled={isSubmitting}
-                                  className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-xl border border-dashed border-[#c99a2e] bg-[#fdf3dd] px-3 text-left text-small font-semibold text-[#5c3f00]"
-                                >
-                                  <Plus className="size-4 shrink-0" aria-hidden="true" />
-                                  {t('review.notDetectedAction')}
-                                </button>
-                              )}
-                            </dd>
+                            <input
+                              id={inputId}
+                              type="text"
+                              value={value}
+                              disabled={isSubmitting}
+                              placeholder={t('review.notDetectedPlaceholder')}
+                              onChange={(event) => onChange(event.target.value)}
+                              className={cn(boxClass, 'min-h-12')}
+                            />
                           )}
                         </div>
                       )
                     })}
-                  </dl>
+                  </div>
                 </div>
               ))}
-              {editingDetails && (
+              {detailsDirty && (
                 <div className="flex flex-col gap-2.5">
-                  <PrimaryButton onClick={saveEditingDetails} disabled={isSubmitting}>
+                  <PrimaryButton onClick={saveDetailEdits} disabled={isSubmitting}>
                     {t('review.save')}
                   </PrimaryButton>
-                  <SecondaryButton onClick={cancelEditingDetails} disabled={isSubmitting}>
+                  <SecondaryButton onClick={discardDetailEdits} disabled={isSubmitting}>
                     {t('review.cancel')}
                   </SecondaryButton>
                 </div>

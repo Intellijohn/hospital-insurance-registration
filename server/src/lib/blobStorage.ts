@@ -32,6 +32,16 @@ export async function copyPdf(fromBlobName: string, toBlobName: string): Promise
   await uploadPdf(toBlobName, pdf)
 }
 
+/** Reads a stored PDF back, or null when there is no such blob. */
+export async function downloadPdf(blobName: string): Promise<Buffer | null> {
+  try {
+    return await getContainer().getBlockBlobClient(blobName).downloadToBuffer()
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 404) return null
+    throw error
+  }
+}
+
 export async function deletePdf(blobName: string): Promise<void> {
   await getContainer().getBlockBlobClient(blobName).deleteIfExists()
 }

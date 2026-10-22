@@ -37,6 +37,7 @@ export function DocumentCapturePage() {
   const [mode, setMode] = useState<Mode>(() => parseMode(searchParams.get('mode')))
   const [captured, setCaptured] = useState<CapturedFile | null>(null)
   const [cameraReady, setCameraReady] = useState(false)
+  const [cardGreen, setCardGreen] = useState(false)
   const [cameraFailed, setCameraFailed] = useState(false)
   const [cameraAttempt, setCameraAttempt] = useState(0)
   const cameraRef = useRef<CameraCaptureHandle | null>(null)
@@ -61,7 +62,11 @@ export function DocumentCapturePage() {
     setMode(next)
   }
 
+  // Cards are guided by the live check: the capture button only shows once the frame turns green.
+  const canCapture = cameraReady && (meta.captureFrame !== 'card' || cardGreen)
+
   const handleTakePhoto = () => {
+    if (!canCapture) return
     const file = cameraRef.current?.capture()
     if (file) setCaptured(file)
   }
@@ -95,10 +100,12 @@ export function DocumentCapturePage() {
     )
   } else if (mode === 'camera' && !cameraFailed) {
     footer = (
-      <PrimaryButton onClick={handleTakePhoto} disabled={!cameraReady}>
-        <Camera className="size-5" aria-hidden="true" />
-        {t('capture.takePhoto')}
-      </PrimaryButton>
+      canCapture && (
+        <PrimaryButton onClick={handleTakePhoto}>
+          <Camera className="size-5" aria-hidden="true" />
+          {t('capture.takePhoto')}
+        </PrimaryButton>
+      )
     )
   } else if (skipButton) {
     footer = skipButton
@@ -121,15 +128,18 @@ export function DocumentCapturePage() {
             >
               <FileUp className="size-6" aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              onClick={handleTakePhoto}
-              disabled={!cameraReady}
-              aria-label={t('capture.takePhoto')}
-              className="flex size-21 items-center justify-center rounded-full border-4 border-white p-1.5 transition-transform active:scale-95 disabled:opacity-40"
-            >
-              <span className="size-full rounded-full bg-white" />
-            </button>
+            {canCapture ? (
+              <button
+                type="button"
+                onClick={handleTakePhoto}
+                aria-label={t('capture.takePhoto')}
+                className="flex size-21 animate-pop items-center justify-center rounded-full border-4 border-white p-1.5 transition-transform active:scale-95"
+              >
+                <span className="size-full rounded-full bg-success-500" />
+              </button>
+            ) : (
+              <span className="size-21" aria-hidden="true" />
+            )}
             <span className="size-14" aria-hidden="true" />
           </div>
         }
@@ -156,6 +166,8 @@ export function DocumentCapturePage() {
           frame={meta.captureFrame}
           attempt={cameraAttempt}
           onReadyChange={setCameraReady}
+          onCardReadyChange={setCardGreen}
+          onAutoCapture={handleTakePhoto}
           onError={() => setCameraFailed(true)}
         />
         <div className="mt-5 text-center">
@@ -212,6 +224,8 @@ export function DocumentCapturePage() {
               frame={meta.captureFrame}
               attempt={cameraAttempt}
               onReadyChange={setCameraReady}
+              onCardReadyChange={setCardGreen}
+              onAutoCapture={handleTakePhoto}
               onError={() => setCameraFailed(true)}
             />
             <div className="mt-3 text-center">

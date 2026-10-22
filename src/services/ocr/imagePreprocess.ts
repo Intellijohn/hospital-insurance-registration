@@ -10,6 +10,8 @@ export interface ImageQuality {
   brightness: number
   /** Share of near-white pixels (0-1). White paper alone sits well below the glare thresholds. */
   glareRatio: number
+  /** Share of the photo covered by its largest connected blown-out (pure white, textureless) patch (0-1): glare, not white paper. */
+  glarePatchRatio: number
   /** Longest side of the original photo, in pixels. */
   longSide: number
   /** Long side divided by short side of the original photo. */
@@ -81,6 +83,52 @@ function laplacianVariance(gray: Float32Array, width: number, height: number): n
   return sumSq / count - mean * mean
 }
 
+const GLARE_CELL_PX = 16
+const BLOWN_PIXEL_VALUE = 250
+// A cell counts as blown out when nearly all of it is clipped white; paper, even in bright light, keeps some tone.
+const BLOWN_CELL_SHARE = 0.9
+
+/** Largest connected group of blown-out cells, as a share of all cells. A reflection is one big patch; text and white paper are not. */
+export function largestBlownPatchRatio(gray: ArrayLike<number>, width: number, height: number): number {
+  const cols = Math.floor(width / GLARE_CELL_PX)
+  const rows = Math.floor(height / GLARE_CELL_PX)
+  if (cols === 0 || rows === 0) return 0
+  const blown = new Uint8Array(cols * rows)
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      let clipped = 0
+      for (let y = row * GLARE_CELL_PX; y < (row + 1) * GLARE_CELL_PX; y++) {
+        for (let x = col * GLARE_CELL_PX; x < (col + 1) * GLARE_CELL_PX; x++) {
+          if (gray[y * width + x] >= BLOWN_PIXEL_VALUE) clipped++
+        }
+      }
+      blown[row * cols + col] = clipped >= GLARE_CELL_PX * GLARE_CELL_PX * BLOWN_CELL_SHARE ? 1 : 0
+    }
+  }
+  let largest = 0
+  const stack: number[] = []
+  for (let start = 0; start < blown.length; start++) {
+    if (blown[start] !== 1) continue
+    let size = 0
+    blown[start] = 2
+    stack.push(start)
+    while (stack.length > 0) {
+      const cell = stack.pop()!
+      size++
+      const col = cell % cols
+      const neighbours = [col > 0 ? cell - 1 : -1, col < cols - 1 ? cell + 1 : -1, cell - cols, cell + cols]
+      for (const next of neighbours) {
+        if (next >= 0 && next < blown.length && blown[next] === 1) {
+          blown[next] = 2
+          stack.push(next)
+        }
+      }
+    }
+    largest = Math.max(largest, size)
+  }
+  return largest / (cols * rows)
+}
+
 function measureQuality(gray: Float32Array, width: number, height: number): ImageQuality {
   let sum = 0
   let bright = 0
@@ -91,6 +139,7 @@ function measureQuality(gray: Float32Array, width: number, height: number): Imag
   return {
     brightness: sum / gray.length,
     glareRatio: bright / gray.length,
+    glarePatchRatio: largestBlownPatchRatio(gray, width, height),
     longSide: Math.max(width, height),
     aspect: Math.max(width, height) / Math.max(1, Math.min(width, height)),
   }

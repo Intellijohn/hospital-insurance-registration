@@ -1,4 +1,4 @@
-import { Camera, Check, FileUp, Plus, RotateCcw } from 'lucide-react'
+import { Camera, Check, Eye, FileUp, Plus, RotateCcw } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import type { DocumentMeta } from '@/utils/documentMeta'
 import { DOCUMENT_STATUS_DISPLAY } from '@/utils/documentStatus'
@@ -15,9 +15,10 @@ interface DocumentCardProps {
   onAdd: (method?: CaptureMethod) => void
   onRetake: () => void
   onReplace: () => void
+  onView: () => void
 }
 
-export function DocumentCard({ meta, record, onAdd, onRetake, onReplace }: DocumentCardProps) {
+export function DocumentCard({ meta, record, onAdd, onRetake, onReplace, onView }: DocumentCardProps) {
   const { t } = useTranslation()
   const Icon = meta.icon
   const title = t(meta.titleKey)
@@ -79,6 +80,12 @@ export function DocumentCard({ meta, record, onAdd, onRetake, onReplace }: Docum
           )}
         </div>
 
+        {isSettled && (
+          <TextButton onClick={onView} aria-label={`${t('documents.viewAction')}: ${title}`}>
+            <Eye className="size-4" aria-hidden="true" />
+            {t('documents.viewAction')}
+          </TextButton>
+        )}
         {(isSettled || record.status === 'processing') && (
           <TextButton
             onClick={isSettled ? onReplace : onRetake}

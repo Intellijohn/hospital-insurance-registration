@@ -67,6 +67,19 @@ export async function buildDocumentPdf(sources: string[]): Promise<Uint8Array> {
   return pdf.save()
 }
 
+/** Fetches a document's stored PDF as a data URL, ready for the PDF renderer. */
+export async function fetchDocumentPdf(sessionId: string, documentType: DocumentTypeId): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/documents/${documentType}/pdf`)
+  if (!response.ok) throw new ApiError(response.status, 'pdf_fetch_failed')
+  const blob = await response.blob()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
 export async function uploadDocumentPdf(sessionId: string, documentType: DocumentTypeId, pdf: Uint8Array): Promise<void> {
   if (pdf.byteLength > MAX_DOCUMENT_PDF_BYTES) throw new ApiError(413, 'pdf_too_large')
   const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/documents/${documentType}/pdf`, {

@@ -21,6 +21,9 @@ const SOFT_MIN_BRIGHTNESS = 85
 // Glare is only ever diagnosed after a failed read: a clean scan or white A4 page is mostly near-white by design,
 // so the share of bright pixels can't reject a photo on its own.
 const SOFT_MAX_GLARE_RATIO = 0.3
+// A single connected patch of clipped white covering this share of the photo is a reflection that wipes out the print
+// beneath it. Deliberately high so only obvious glare is rejected before reading; milder glare is still caught by a failed read.
+const HARD_MAX_GLARE_PATCH = 0.08
 // Laplacian variance of the photo at 800px. Below HARD is out of focus; below SOFT is a likely cause of a failed read.
 export const HARD_MIN_SHARPNESS = 12
 const SOFT_MIN_SHARPNESS = 30
@@ -30,6 +33,7 @@ export function hardQualityProblem(quality: ImageQuality | undefined): Rejection
   if (!quality) return undefined
   if (quality.longSide < MIN_LONG_SIDE_PX) return 'lowResolution'
   if (quality.brightness < HARD_MIN_BRIGHTNESS) return 'tooDark'
+  if (quality.glarePatchRatio > HARD_MAX_GLARE_PATCH) return 'glare'
   return undefined
 }
 
