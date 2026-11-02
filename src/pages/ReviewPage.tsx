@@ -103,11 +103,12 @@ export function ReviewPage() {
     [bedPreferences],
   )
 
+  // Checked first: after a submission the contact details are wiped from this device, so the other checks would fail.
+  if (submissionStatus === 'submitted') return <Navigate to="/success" replace />
   if (!language) return <Navigate to="/language" replace />
   if (!contactInfoComplete({ contactPhone, contactRelation })) return <Navigate to="/contact" replace />
   if (!requiredDocumentsSatisfied(documents)) return <Navigate to="/documents" replace />
   if (!bedPreferencesConfirmed) return <Navigate to="/preferences" replace />
-  if (submissionStatus === 'submitted') return <Navigate to="/success" replace />
 
   const handleSubmit = async () => {
     if (!sessionId || !confirmed || inFlightRef.current) return

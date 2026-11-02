@@ -3,13 +3,14 @@ import { z } from 'zod'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
 import { serializeSession } from '../lib/serialize.js'
+import { SESSION_ID_PATTERN } from '../lib/sessionId.js'
 
 export const sessionsRouter = Router()
 
 const includeRelations = { documents: true, bedPreferences: true } as const
 
 const createSessionSchema = z.object({
-  sessionId: z.string().min(1),
+  sessionId: z.string().regex(SESSION_ID_PATTERN),
 })
 
 sessionsRouter.post(

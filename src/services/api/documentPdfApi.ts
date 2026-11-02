@@ -6,7 +6,7 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 /** Documents kept as a PDF in Azure Blob Storage once accepted. Matches the server's PDF_DOCUMENT_TYPE_IDS. */
 export const PDF_DOCUMENT_TYPES: readonly DocumentTypeId[] = ['aadhaar', 'insuranceCard']
 
-export const MAX_DOCUMENT_PDF_BYTES = 100 * 1024 * 1024
+export const MAX_DOCUMENT_PDF_BYTES = 25 * 1024 * 1024
 
 // A4 portrait in PDF points, with a margin so the card isn't printed edge to edge.
 const PAGE_WIDTH = 595.28

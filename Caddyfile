@@ -1,6 +1,22 @@
 {$APP_DOMAIN} {
 	encode gzip
 
+	header {
+		# HTTPS only, for a year, once a browser has seen the site over HTTPS.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		# The camera is needed for scanning; nothing else is.
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		# Report-only: browsers log what the policy would block, without blocking it. Review the console, then
+		# rename this header to Content-Security-Policy to enforce it. Third parties used today: Google Fonts and
+		# jsDelivr (OpenCV and the Tesseract engine).
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
 	handle /api/* {
 		reverse_proxy api:4000
 	}
@@ -11,6 +27,11 @@
 
 	handle {
 		root * /srv
+		# Built files have hashed names and never change; the page itself must always be fetched fresh.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

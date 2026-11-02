@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
+import { SESSION_ID_PATTERN } from '../lib/sessionId.js'
 
 export const ocrRouter = Router()
 
@@ -10,7 +11,7 @@ const POLL_INTERVAL_MS = 1000
 const OVERALL_TIMEOUT_MS = 60_000
 
 const bodySchema = z.object({
-  sessionId: z.string().min(1),
+  sessionId: z.string().regex(SESSION_ID_PATTERN),
   image: z.string().min(100),
 })
 

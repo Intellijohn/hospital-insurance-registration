@@ -26,13 +26,16 @@ function createDefaultBedPreferences(): BedPreferenceRecord[] {
   return BED_PREFERENCE_DEFAULT_ORDER.map((item, index) => ({ id: item.id, rank: index + 1 }))
 }
 
+// A session ID is the only thing protecting a patient's data on the server, so it comes from the browser's secure
+// random generator. getRandomValues works on plain-HTTP pages too, where randomUUID doesn't exist.
 function generateId(prefix: string): string {
-  const random =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : Math.random().toString(36).slice(2)
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const random = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return `${prefix}-${random}`
 }
+
+// An unfinished registration left on a shared phone is dropped after this long, so the next person starts clean.
+const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
 interface SessionStore {
   sessionId: string | null
@@ -83,8 +86,14 @@ export const useSessionStore = create<SessionStore>()(
 
       startOrResumeSession: () => {
         const existing = get().sessionId
-        if (existing) {
+        const createdAt = get().createdAt
+        const expired =
+          get().submissionStatus !== 'submitted' && !!createdAt && Date.now() - new Date(createdAt).getTime() > SESSION_MAX_AGE_MS
+        if (existing && !expired) {
           return { resumed: true }
+        }
+        if (expired) {
+          set({ ...initialState, documents: createDefaultDocuments(), bedPreferences: createDefaultBedPreferences() })
         }
         set({
           sessionId: generateId('session'),
@@ -153,8 +162,21 @@ export const useSessionStore = create<SessionStore>()(
 
       setSubmissionStatus: (submissionStatus) => set({ submissionStatus }),
 
+      // Once the hospital has the registration, the details it was made of are wiped from this device: the success
+      // page only needs the reference number, and the phone may be shared.
       setSubmissionResult: (submissionResult) =>
-        set({ submissionResult, submissionStatus: 'submitted' }),
+        set((state) => ({
+          submissionResult,
+          submissionStatus: 'submitted',
+          contactPhone: null,
+          contactSignature: null,
+          documents: Object.fromEntries(
+            Object.entries(state.documents).map(([id, record]) => [
+              id,
+              { ...record, extractedFields: undefined, previewDataUrl: undefined, rejection: undefined },
+            ]),
+          ) as typeof state.documents,
+        })),
 
       resetSession: () => set({ ...initialState, documents: createDefaultDocuments(), bedPreferences: createDefaultBedPreferences() }),
     }),
