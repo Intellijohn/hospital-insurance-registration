@@ -7,6 +7,7 @@ import { documentsRouter } from './routes/documents.js'
 import { documentPdfsRouter } from './routes/documentPdfs.js'
 import { bedPreferencesRouter } from './routes/bedPreferences.js'
 import { submissionRouter } from './routes/submission.js'
+import { eligibilityRouter } from './routes/eligibility.js'
 import { ocrRouter } from './routes/ocr.js'
 import { amalaRouter } from './routes/amala.js'
 import { errorMiddleware } from './lib/errors.js'
@@ -64,6 +65,7 @@ app.use('/api/amala', limit(30))
 app.post('/api/sessions', limit(20))
 app.put('/api/sessions/:sessionId/documents/:documentType/pdf', limit(20))
 app.post('/api/sessions/:sessionId/submit', limit(10))
+app.post('/api/sessions/:sessionId/eligibility', limit(10))
 
 // Card photos are far bigger than the 1mb default, so the OCR route gets its own parser, mounted first.
 app.use('/api/ocr', express.json({ limit: '12mb' }), ocrRouter)
@@ -83,6 +85,7 @@ app.use('/api/sessions/:sessionId/documents/:documentType/pdf', documentPdfsRout
 app.use('/api/sessions/:sessionId/documents', documentsRouter)
 app.use('/api/sessions/:sessionId/bed-preferences', bedPreferencesRouter)
 app.use('/api/sessions/:sessionId/submit', submissionRouter)
+app.use('/api/sessions/:sessionId/eligibility', eligibilityRouter)
 app.use('/api/amala', amalaRouter)
 
 app.use(errorMiddleware)

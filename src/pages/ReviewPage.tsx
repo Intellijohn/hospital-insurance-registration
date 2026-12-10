@@ -20,6 +20,7 @@ import { TextButton } from '@/components/common/TextButton'
 import { Notice } from '@/components/common/Notice'
 import { ReviewSection } from '@/components/review/ReviewSection'
 import { ReviewDocumentCard } from '@/components/review/ReviewDocumentCard'
+import { EligibilityCheck } from '@/components/review/EligibilityCheck'
 
 type SubmitError = 'incomplete' | 'network'
 
@@ -192,15 +193,28 @@ export function ReviewPage() {
                     {fieldKeysFor(meta.id).map((labelKey) => {
                       const value = shownValue(meta.id, labelKey)
                       const isAddress = labelKey === 'fields.address'
+                      const isMedisepId = labelKey === 'fields.medisepId'
                       const inputId = `detail-${meta.id}-${labelKey}`
                       const boxClass = cn(
-                        'mt-1.5 w-full rounded-xl border-[1.5px] px-3.5 py-2.5 text-body font-medium text-ink-900 outline-none transition-colors placeholder:font-normal placeholder:text-ink-500 focus:border-primary-700 focus:ring-2 focus:ring-primary-200 disabled:opacity-60',
+                        !isMedisepId && 'mt-1.5',
+                        'w-full rounded-xl border-[1.5px] px-3.5 py-2.5 text-body font-medium text-ink-900 outline-none transition-colors placeholder:font-normal placeholder:text-ink-500 focus:border-primary-700 focus:ring-2 focus:ring-primary-200 disabled:opacity-60',
                         value.trim() === '' ? 'border-[#c99a2e] bg-[#fdf3dd]' : 'border-ink-300 bg-white',
                       )
                       const onChange = (next: string) =>
                         setDraftValues((prev) => ({ ...prev, [draftKey(meta.id, labelKey)]: next }))
+                      const textInput = (
+                        <input
+                          id={inputId}
+                          type="text"
+                          value={value}
+                          disabled={isSubmitting}
+                          placeholder={t('review.notDetectedPlaceholder')}
+                          onChange={(event) => onChange(event.target.value)}
+                          className={cn(boxClass, 'min-h-12')}
+                        />
+                      )
                       return (
-                        <div key={labelKey} className={cn('min-w-0', isAddress && 'sm:col-span-2')}>
+                        <div key={labelKey} className={cn('min-w-0', (isAddress || isMedisepId) && 'sm:col-span-2')}>
                           <label htmlFor={inputId} className="text-small font-semibold text-ink-700">
                             {t(labelKey)}
                           </label>
@@ -214,16 +228,12 @@ export function ReviewPage() {
                               onChange={(event) => onChange(event.target.value)}
                               className={cn(boxClass, 'min-h-28 resize-y leading-relaxed')}
                             />
+                          ) : isMedisepId ? (
+                            <EligibilityCheck sessionId={sessionId} medisepId={value} disabled={isSubmitting}>
+                              {textInput}
+                            </EligibilityCheck>
                           ) : (
-                            <input
-                              id={inputId}
-                              type="text"
-                              value={value}
-                              disabled={isSubmitting}
-                              placeholder={t('review.notDetectedPlaceholder')}
-                              onChange={(event) => onChange(event.target.value)}
-                              className={cn(boxClass, 'min-h-12')}
-                            />
+                            textInput
                           )}
                         </div>
                       )

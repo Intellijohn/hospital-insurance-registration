@@ -310,6 +310,15 @@ export const en = {
     incompleteBody: 'Some required documents are missing. Please check your documents and try again.',
     networkBody: 'Please check your internet connection and try again. Your information is saved on this device.',
     secureNote: 'Your documents are securely submitted and used only for your hospital admission.',
+    eligibility: {
+      button: 'Check eligibility',
+      checking: 'Checking…',
+      eligible: 'This MEDISEP ID is eligible.',
+      notEligible: 'This MEDISEP ID is not shown as eligible. You can still submit; hospital staff will help you.',
+      notFound: 'We couldn’t find this MEDISEP ID. Please check it against your card.',
+      unavailable: 'Online checking isn’t available right now. Hospital staff will confirm your eligibility.',
+      error: 'We couldn’t check. Please check your internet connection and try again.',
+    },
   },
   success: {
     copy: 'Copy',
