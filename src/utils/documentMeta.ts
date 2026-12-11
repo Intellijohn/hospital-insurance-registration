@@ -79,9 +79,4 @@ export const DOCUMENT_META_BY_ID: Record<DocumentTypeId, DocumentMeta> = Object.
 export const REQUIRED_DOCUMENTS: DocumentMeta[] = DOCUMENT_CHECKLIST.filter((doc) => doc.requirement === 'required')
 export const OPTIONAL_DOCUMENTS: DocumentMeta[] = DOCUMENT_CHECKLIST.filter((doc) => doc.requirement === 'optional')
 
-// TEMP: not enforced while testing on a phone without these documents. Empty this set before release.
-const TEMP_UNENFORCED_REQUIRED_IDS = new Set<DocumentTypeId>(['insuranceCard'])
-
-export const REQUIRED_DOCUMENT_IDS: DocumentTypeId[] = REQUIRED_DOCUMENTS.map((doc) => doc.id).filter(
-  (id) => !TEMP_UNENFORCED_REQUIRED_IDS.has(id),
-)
+export const REQUIRED_DOCUMENT_IDS: DocumentTypeId[] = REQUIRED_DOCUMENTS.map((doc) => doc.id)
