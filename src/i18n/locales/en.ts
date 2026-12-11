@@ -211,6 +211,8 @@ export const en = {
     acceptedBody: '{{document}} has been added.',
     failedTitle: 'We couldn’t process this document',
     failedBody: 'Please try again. If it keeps happening, retake the photo or choose another file.',
+    systemProblemTitle: 'Our system is having a problem',
+    systemProblemBody: 'This isn’t because of your photo. Check your internet connection, wait a minute and try again. If it keeps happening, please ask the hospital staff.',
     continue: 'Continue',
     retakePhoto: 'Retake',
     chooseAnotherFile: 'Choose another file',

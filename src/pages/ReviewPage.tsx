@@ -4,12 +4,18 @@ import { LockKeyhole } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { cn } from '@/utils/cn'
 import { useSessionStore } from '@/state/sessionStore'
-import { contactInfoComplete, requiredDocumentsSatisfied } from '@/utils/workflow'
+import { contactInfoComplete, isDocumentSatisfied, requiredDocumentsSatisfied } from '@/utils/workflow'
 import { DOCUMENT_CHECKLIST } from '@/utils/documentMeta'
 import { BED_PREFERENCE_META_BY_ID } from '@/utils/bedPreferenceMeta'
 import { RELATION_OPTIONS } from '@/utils/relationMeta'
 import { submitIntake } from '@/services/api/submissionApi'
-import { registerSession, syncDocumentResult, syncSessionLanguage } from '@/services/api/sessionApi'
+import {
+  registerSession,
+  syncBedPreferences,
+  syncContactInfo,
+  syncDocumentResult,
+  syncSessionLanguage,
+} from '@/services/api/sessionApi'
 import { ApiError } from '@/services/api/httpClient'
 import type { DocumentTypeId, ExtractedField } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
@@ -32,6 +38,7 @@ export function ReviewPage() {
   const language = useSessionStore((state) => state.language)
   const contactPhone = useSessionStore((state) => state.contactPhone)
   const contactRelation = useSessionStore((state) => state.contactRelation)
+  const contactSignature = useSessionStore((state) => state.contactSignature)
   const documents = useSessionStore((state) => state.documents)
   const bedPreferences = useSessionStore((state) => state.bedPreferences)
   const bedPreferencesConfirmed = useSessionStore((state) => state.bedPreferencesConfirmed)
@@ -111,6 +118,32 @@ export function ReviewPage() {
   if (!requiredDocumentsSatisfied(documents)) return <Navigate to="/documents" replace />
   if (!bedPreferencesConfirmed) return <Navigate to="/preferences" replace />
 
+  /**
+   * Every earlier step saves to the server in the background and carries on if that fails, so the server may have
+   * missed some of it. Sends it all again (each call is idempotent) and throws if anything can't be saved: a
+   * registration must never reach the hospital without, say, the patient's phone number.
+   */
+  const resendEverything = async (id: string) => {
+    await registerSession(id)
+    if (language) await syncSessionLanguage(id, language)
+    if (contactPhone && contactRelation) await syncContactInfo(id, contactPhone, contactRelation, contactSignature)
+    await syncBedPreferences(id, orderedBedPreferences, true)
+    // Read from the store, not this render's copy: edits may have been saved to it just before.
+    const saved = Object.values(useSessionStore.getState().documents).filter(isDocumentSatisfied)
+    await Promise.all(
+      saved.map(({ documentType, status, captureMethod, capturedAt, rejection, extractedFields, documentReference }) =>
+        syncDocumentResult(id, documentType, {
+          status,
+          captureMethod,
+          capturedAt,
+          rejection,
+          extractedFields,
+          documentReference,
+        }),
+      ),
+    )
+  }
+
   const handleSubmit = async () => {
     if (!sessionId || !confirmed || inFlightRef.current) return
     inFlightRef.current = true
@@ -120,10 +153,7 @@ export function ReviewPage() {
     try {
       // Anything typed but not saved yet goes with the submission.
       if (detailsDirty) await saveDetailEdits()
-      // The welcome page registers the session and saves the language without waiting, and skips the language when
-      // the default is kept. Both are idempotent, so make sure the server has them before it checks the submission.
-      await registerSession(sessionId)
-      if (language) await syncSessionLanguage(sessionId, language)
+      await resendEverything(sessionId)
       const result = await submitIntake(sessionId)
       setSubmissionResult(result)
       navigate('/success')

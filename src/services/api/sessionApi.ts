@@ -19,11 +19,11 @@ export async function syncContactInfo(
   sessionId: string,
   contactPhone: string,
   contactRelation: RelationToPatient,
-  contactSignature: string,
+  contactSignature: string | null,
 ): Promise<void> {
   await apiRequest(`/api/sessions/${sessionId}`, {
     method: 'PATCH',
-    body: JSON.stringify({ contactPhone, contactRelation, contactSignature }),
+    body: JSON.stringify({ contactPhone, contactRelation, contactSignature: contactSignature ?? undefined }),
   })
 }
 

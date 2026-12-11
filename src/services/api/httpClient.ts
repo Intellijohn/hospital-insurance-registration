@@ -11,6 +11,13 @@ export class ApiError extends Error {
   }
 }
 
+/** True when our side (or the connection to it) failed, as opposed to the request or its content being refused. */
+export function isServiceProblem(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status >= 500 || error.status === 429
+  // fetch rejects with a TypeError when the server can't be reached at all.
+  return error instanceof TypeError
+}
+
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,

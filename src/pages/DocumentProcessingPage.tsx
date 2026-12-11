@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { TriangleAlert } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useSessionStore } from '@/state/sessionStore'
 import { DOCUMENT_META_BY_ID } from '@/utils/documentMeta'
@@ -12,6 +13,7 @@ import {
   type DocumentProcessResult,
 } from '@/services/api/documentApi'
 import { syncDocumentResult } from '@/services/api/sessionApi'
+import { isServiceProblem } from '@/services/api/httpClient'
 import { buildDocumentPdf, PDF_DOCUMENT_TYPES, uploadDocumentPdf } from '@/services/api/documentPdfApi'
 import type { CaptureMethod, CapturedFile, CapturedSideResult, DocumentSide, DocumentTypeId } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
@@ -117,7 +119,7 @@ export function DocumentProcessingPage() {
           } else if (outcome.outcome === 'retake_required') {
             setResult({ outcome: 'retake_required', rejection: outcome.rejection })
           } else {
-            setResult({ outcome: 'failed' })
+            setResult({ outcome: 'failed', systemProblem: outcome.systemProblem })
           }
           runningRef.current = false
         },
@@ -162,7 +164,7 @@ export function DocumentProcessingPage() {
           await uploadDocumentPdf(sessionId, documentType as DocumentTypeId, pdf)
         } catch (error) {
           console.warn('Document PDF upload failed', error)
-          outcome = { outcome: 'failed' }
+          outcome = { outcome: 'failed', systemProblem: isServiceProblem(error) }
         }
       }
       // The document's thumbnail is the front side for two-sided documents.
@@ -272,6 +274,17 @@ export function DocumentProcessingPage() {
         </SecondaryButton>
       </>
     )
+  } else if (result?.outcome === 'failed' && result.systemProblem) {
+    // Nothing is wrong with the photo, so the same one is sent again; asking for a retake would only waste effort.
+    content = (
+      <ResultState
+        tone="warning"
+        icon={TriangleAlert}
+        title={t('processing.systemProblemTitle')}
+        body={t('processing.systemProblemBody')}
+      />
+    )
+    footer = <PrimaryButton onClick={handleTryAgain}>{t('processing.tryAgain')}</PrimaryButton>
   } else if (result?.outcome === 'failed') {
     content = <ResultState tone="error" title={t('processing.failedTitle')} body={t('processing.failedBody')} />
     footer = (

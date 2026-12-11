@@ -1,6 +1,7 @@
 import { createWorker, PSM, type Worker } from 'tesseract.js'
 import { prepareImage, type ImageQuality, type PreparedImage } from '@/services/ocr/imagePreprocess'
 import { recognizeOnServer, type TextBounds } from '@/services/ocr/serverOcr'
+import { isServiceProblem } from '@/services/api/httpClient'
 
 export type OcrLayout = 'card' | 'page'
 
@@ -13,7 +14,15 @@ export interface OcrResult {
   quality?: ImageQuality
   /** Only available from Azure; the Tesseract fallback doesn't report positions. */
   textBounds?: TextBounds
+  /**
+   * Azure couldn't be used because of a fault on our side, so this is the much weaker in-browser read. If it isn't
+   * good enough, the photo is not to blame.
+   */
+  serviceProblem?: boolean
 }
+
+/** Neither reader worked, and the first failed because of a fault on our side. */
+export class ServiceProblemError extends Error {}
 
 /** If the first pass is at least this confident, the second (alternate) pass is skipped. */
 const GOOD_ENOUGH_CONFIDENCE = 65
@@ -71,6 +80,7 @@ export async function recognizeDocumentText(
   onProgress?: (percent: number) => void,
   layout: OcrLayout = 'card',
 ): Promise<OcrResult> {
+  let serviceProblem = false
   try {
     const startedAt = performance.now()
     // Preprocessing (card edges, sharpness, lighting) doesn't depend on Azure, so run it alongside the upload
@@ -90,8 +100,22 @@ export async function recognizeDocumentText(
   } catch (error) {
     // Azure unreachable or failed: fall through to in-browser Tesseract.
     console.warn('[ocr] Azure failed, falling back to Tesseract:', error)
+    serviceProblem = isServiceProblem(error)
   }
 
+  try {
+    return { ...(await recognizeInBrowser(imageDataUrl, onProgress, layout)), serviceProblem }
+  } catch (error) {
+    if (serviceProblem) throw new ServiceProblemError('OCR unavailable', { cause: error })
+    throw error
+  }
+}
+
+async function recognizeInBrowser(
+  imageDataUrl: string,
+  onProgress: ((percent: number) => void) | undefined,
+  layout: OcrLayout,
+): Promise<OcrResult> {
   const worker = await getWorker()
   activeProgressListener = onProgress ?? null
   try {
