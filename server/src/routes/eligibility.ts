@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
-import { checkEligibility } from '../lib/eligibility.js'
+import { checkEligibility, normalizeMedisepId } from '../lib/eligibility.js'
 
 export const eligibilityRouter = Router({ mergeParams: true })
 
@@ -19,6 +19,12 @@ eligibilityRouter.post(
     const session = await prisma.session.findUnique({ where: { id: sessionId }, select: { id: true } })
     if (!session) throw new HttpError(404, 'session_not_found')
 
-    res.json({ status: await checkEligibility(medisepId) })
+    const status = await checkEligibility(medisepId)
+    // Only an "eligible" answer is remembered: submission is refused unless the submitted ID is the one recorded here.
+    if (status === 'eligible') {
+      const record = { medisepId: normalizeMedisepId(medisepId), checkedAt: new Date() }
+      await prisma.sessionEligibility.upsert({ where: { sessionId }, create: { sessionId, ...record }, update: record })
+    }
+    res.json({ status })
   }),
 )

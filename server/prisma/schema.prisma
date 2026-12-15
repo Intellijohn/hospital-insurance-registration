@@ -87,8 +87,20 @@ model Session {
   documents      Document[]
   bedPreferences BedPreference[]
   amala          Amala?
+  eligibility    SessionEligibility?
 
   @@map("intake_sessions")
+}
+
+// The MEDISEP ID this session was last told is eligible (normalised: no spaces, upper case). Submission is refused
+// unless the submitted ID matches it. Table created by sql/003_intake_eligibility.sql.
+model SessionEligibility {
+  sessionId String   @id
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  medisepId String
+  checkedAt DateTime @default(now())
+
+  @@map("intake_eligibility")
 }
 
 model Document {
