@@ -4,6 +4,12 @@
  */
 export type EligibilityStatus = 'eligible' | 'not_eligible' | 'not_found' | 'unavailable'
 
+/**
+ * The form an ID is stored and compared in, so "1234 5678" checked and "12345678" submitted count as the same ID.
+ * The app uses the same rule (src/services/api/eligibilityApi.ts).
+ */
+export const normalizeMedisepId = (medisepId: string) => medisepId.replace(/\s+/g, '').toUpperCase()
+
 /** Looks one MEDISEP ID up in an eligibility source (insurer/TPA API, beneficiary table, …). */
 export type EligibilityProvider = (medisepId: string) => Promise<Exclude<EligibilityStatus, 'unavailable'>>
 

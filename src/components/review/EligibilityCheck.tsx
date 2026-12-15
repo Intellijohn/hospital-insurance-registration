@@ -19,11 +19,13 @@ interface EligibilityCheckProps {
   /** The MEDISEP ID as currently shown in the box, saved or not. */
   medisepId: string
   disabled?: boolean
+  /** Told every answer from the service, with the ID it was for. */
+  onResult?: (medisepId: string, status: EligibilityStatus) => void
   /** The MEDISEP ID box the button sits next to. */
   children: ReactNode
 }
 
-export function EligibilityCheck({ sessionId, medisepId, disabled, children }: EligibilityCheckProps) {
+export function EligibilityCheck({ sessionId, medisepId, disabled, onResult, children }: EligibilityCheckProps) {
   const { t } = useTranslation()
   const id = medisepId.trim()
   // Kept with the ID it was made for: once the patient edits the ID, an old (or late) answer no longer shows.
@@ -34,7 +36,8 @@ export function EligibilityCheck({ sessionId, medisepId, disabled, children }: E
   const handleCheck = async () => {
     if (!sessionId || checking) return
     setCheck({ id, state: 'checking' })
-    const outcome = await checkEligibility(sessionId, id).catch((): CheckState => 'error')
+    const outcome = await checkEligibility(sessionId, id).catch(() => 'error' as const)
+    if (outcome !== 'error') onResult?.(id, outcome)
     setCheck((current) => (current?.id === id ? { id, state: outcome } : current))
   }
 

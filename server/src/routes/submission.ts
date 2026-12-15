@@ -5,6 +5,7 @@ import { asyncHandler, HttpError } from '../lib/errors.js'
 import { REQUIRED_DOCUMENT_TYPE_IDS, SATISFIED_DOCUMENT_STATUSES } from '../lib/constants.js'
 import { amalaDataFromSession } from '../lib/amalaFromSession.js'
 import { copyPdf, deletePdf, PENDING_PDF_PREFIX } from '../lib/blobStorage.js'
+import { normalizeMedisepId } from '../lib/eligibility.js'
 
 const PDF_FILE_LABELS: Record<string, string> = { aadhaar: 'aadhaar', insuranceCard: 'insurance-card' }
 
@@ -27,7 +28,7 @@ submissionRouter.post(
 
     const session = await prisma.session.findUnique({
       where: { id: sessionId },
-      include: { documents: true, bedPreferences: true },
+      include: { documents: true, bedPreferences: true, eligibility: true },
     })
     if (!session) throw new HttpError(404, 'session_not_found')
 
@@ -44,12 +45,18 @@ submissionRouter.post(
 
     if (!session.bedPreferencesConfirmed) throw new HttpError(422, 'bed_preferences_not_confirmed')
 
-    const referenceId = `HSP-${randomInt(100_000, 999_999)}`
-    const submittedAt = new Date()
-
     // Copy the patient's Aadhaar and Insurance details into the amala table in the same transaction as the
     // submission, so a submitted session always has its record.
     const amalaData = amalaDataFromSession(session.documents)
+
+    // Only a MEDISEP ID the eligibility service called eligible, for this session, may be submitted.
+    const eligibleId = session.eligibility?.medisepId
+    if (!amalaData.medisepId || !eligibleId || normalizeMedisepId(amalaData.medisepId) !== eligibleId) {
+      throw new HttpError(422, 'medisep_not_eligible')
+    }
+
+    const referenceId = `HSP-${randomInt(100_000, 999_999)}`
+    const submittedAt = new Date()
 
     // Copy the pending PDFs into <MEDISEP ID>_<first name>/<reference>-<document>.pdf before recording the submission, so a
     // submitted session never points at a missing file. The pending copies are removed once it's recorded.

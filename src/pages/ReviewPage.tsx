@@ -27,8 +27,9 @@ import { Notice } from '@/components/common/Notice'
 import { ReviewSection } from '@/components/review/ReviewSection'
 import { ReviewDocumentCard } from '@/components/review/ReviewDocumentCard'
 import { EligibilityCheck } from '@/components/review/EligibilityCheck'
+import { normalizeMedisepId, type EligibilityStatus } from '@/services/api/eligibilityApi'
 
-type SubmitError = 'incomplete' | 'network'
+type SubmitError = 'incomplete' | 'notEligible' | 'network'
 
 export function ReviewPage() {
   const { t } = useTranslation()
@@ -54,6 +55,9 @@ export function ReviewPage() {
   const inFlightRef = useRef(false)
 
   const [confirmed, setConfirmed] = useState(false)
+  // MEDISEP IDs (normalised) the eligibility service called eligible on this visit. Only one of these can be submitted;
+  // the server checks the same thing against its own record.
+  const [eligibleIds, setEligibleIds] = useState<string[]>([])
   // Every detail is a text box. Edits wait here, keyed by document and field, until they are saved or discarded.
   const [draftValues, setDraftValues] = useState<Record<string, string>>({})
 
@@ -81,6 +85,16 @@ export function ReviewPage() {
     fieldKeysFor(meta.id).some((labelKey) => shownValue(meta.id, labelKey).trim() !== valueFor(meta.id, labelKey)),
   )
   const detailsDirty = changedDocuments.length > 0
+
+  // The ID that gets submitted: the insurance card's, else the policy document's (same order as the server).
+  const submittedMedisepId =
+    shownValue('insuranceCard', 'fields.medisepId').trim() || shownValue('policyDocument', 'fields.medisepId').trim()
+  const medisepEligible = submittedMedisepId !== '' && eligibleIds.includes(normalizeMedisepId(submittedMedisepId))
+  const handleEligibilityResult = (medisepId: string, status: EligibilityStatus) => {
+    const id = normalizeMedisepId(medisepId)
+    setEligibleIds((prev) => (status === 'eligible' ? [...new Set([...prev, id])] : prev.filter((item) => item !== id)))
+    if (status === 'eligible' && submitError === 'notEligible') setSubmitError(null)
+  }
 
   const discardDetailEdits = () => setDraftValues({})
 
@@ -145,7 +159,7 @@ export function ReviewPage() {
   }
 
   const handleSubmit = async () => {
-    if (!sessionId || !confirmed || inFlightRef.current) return
+    if (!sessionId || !confirmed || !medisepEligible || inFlightRef.current) return
     inFlightRef.current = true
     setIsSubmitting(true)
     setSubmitError(null)
@@ -159,7 +173,13 @@ export function ReviewPage() {
       navigate('/success')
     } catch (error) {
       setSubmissionStatus('failed')
-      setSubmitError(error instanceof ApiError && error.status === 422 ? 'incomplete' : 'network')
+      setSubmitError(
+        error instanceof ApiError && error.status === 422
+          ? error.message === 'medisep_not_eligible'
+            ? 'notEligible'
+            : 'incomplete'
+          : 'network',
+      )
     } finally {
       inFlightRef.current = false
       setIsSubmitting(false)
@@ -176,10 +196,21 @@ export function ReviewPage() {
         <>
           {submitError && (
             <Notice tone="error" role="alert" title={t('review.errorTitle')}>
-              {t(submitError === 'incomplete' ? 'review.incompleteBody' : 'review.networkBody')}
+              {t(
+                submitError === 'incomplete'
+                  ? 'review.incompleteBody'
+                  : submitError === 'notEligible'
+                    ? 'review.notEligibleBody'
+                    : 'review.networkBody',
+              )}
             </Notice>
           )}
-          <PrimaryButton onClick={handleSubmit} loading={isSubmitting} disabled={!confirmed}>
+          {!medisepEligible && !submitError && (
+            <Notice tone="info" role="status">
+              {t('review.eligibilityRequired')}
+            </Notice>
+          )}
+          <PrimaryButton onClick={handleSubmit} loading={isSubmitting} disabled={!confirmed || !medisepEligible}>
             {isSubmitting ? t('review.submittingButton') : submitError ? t('review.retryButton') : t('review.submitButton')}
           </PrimaryButton>
           <p className="flex items-center justify-center gap-1.5 text-meta text-ink-600">
@@ -259,7 +290,12 @@ export function ReviewPage() {
                               className={cn(boxClass, 'min-h-28 resize-y leading-relaxed')}
                             />
                           ) : isMedisepId ? (
-                            <EligibilityCheck sessionId={sessionId} medisepId={value} disabled={isSubmitting}>
+                            <EligibilityCheck
+                              sessionId={sessionId}
+                              medisepId={value}
+                              disabled={isSubmitting}
+                              onResult={handleEligibilityResult}
+                            >
                               {textInput}
                             </EligibilityCheck>
                           ) : (
