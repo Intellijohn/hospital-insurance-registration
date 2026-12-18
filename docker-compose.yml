@@ -16,6 +16,9 @@ services:
       # Empty means every eligibility check answers "unavailable"; registration still works.
       MEDISEP_ELIGIBILITY_SERVICE_URL: ${MEDISEP_ELIGIBILITY_SERVICE_URL:-}
       MEDISEP_ELIGIBILITY_SERVICE_TOKEN: ${MEDISEP_ELIGIBILITY_SERVICE_TOKEN:-}
+      # Azure Document Intelligence OCR returns 503 if either value is missing.
+      AZURE_DI_ENDPOINT: ${AZURE_DI_ENDPOINT:-}
+      AZURE_DI_KEY: ${AZURE_DI_KEY:-}
       AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:?set AZURE_STORAGE_CONNECTION_STRING in .env}
       AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:?set AZURE_STORAGE_CONTAINER in .env to your existing container}
       PORT: 4000
