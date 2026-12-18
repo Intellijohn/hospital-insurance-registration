@@ -35,7 +35,7 @@ export const en = {
     title: 'Terms and Conditions',
     close: 'Close',
     intro:
-      'By using this service you agree to the following terms for submitting your details to Amala Institute of Medical Sciences.',
+      'By using this service you agree to the following terms for submitting your details to Welcare Hospital.',
     consent: {
       heading: 'Consent to share information',
       body: 'You agree to provide your personal, identity and insurance details, including photos of your Aadhaar and MEDISEP cards, for the purpose of hospital admission.',

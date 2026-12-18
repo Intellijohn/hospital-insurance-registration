@@ -90,7 +90,7 @@ export function WelcomePage() {
             <img src="/medisep-card-logo.png" alt="MEDISEP" className="h-[34px] w-auto" />
           </span>
           <span className="flex items-center rounded-[10px] bg-white px-2 py-1">
-            <img src="/amala-logo.png" alt="Amala Institute of Medical Sciences" className="h-[34px] w-auto" />
+            <img src="/welcare-logo.png" alt="Welcare Hospital" className="h-[34px] w-auto" />
           </span>
         </div>
         <div>
