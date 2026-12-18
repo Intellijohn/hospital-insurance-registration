@@ -81,7 +81,7 @@ async function ocrForImage(params: {
   /** False for pages rendered from a PDF: they are digital, so lighting and resolution checks don't apply. */
   isPhoto?: boolean
 }): Promise<SideOcrOutcome> {
-  if (params.sizeBytes < MIN_ACCEPTABLE_SIZE_BYTES) {
+  if (params.isPhoto !== false && params.sizeBytes < MIN_ACCEPTABLE_SIZE_BYTES) {
     return { status: 'retake', rejection: rejectionFor('lowResolution') }
   }
   const layout: OcrLayout = DOCUMENT_META_BY_ID[params.documentType].captureFrame
@@ -212,10 +212,6 @@ ${text}`)
 export async function processDocumentCapture(params: ProcessDocumentParams): Promise<DocumentProcessResult> {
   const { sessionId, documentType, sizeBytes, dataUrl, mimeType, onProgress } = params
 
-  if (sizeBytes < MIN_ACCEPTABLE_SIZE_BYTES) {
-    return { outcome: 'retake_required', rejection: rejectionFor('lowResolution') }
-  }
-
   if (mimeType === 'application/pdf') {
     const pdfText = await ocrForPdf(documentType, dataUrl, onProgress)
     if (pdfText.status === 'retake') return { outcome: 'retake_required', rejection: pdfText.rejection }
@@ -285,10 +281,6 @@ export interface DocumentBackSideParams {
  */
 export async function processDocumentBackSide(params: DocumentBackSideParams): Promise<DocumentProcessResult> {
   const { sessionId, documentType, front, sizeBytes, dataUrl, mimeType, onProgress } = params
-
-  if (sizeBytes < MIN_ACCEPTABLE_SIZE_BYTES) {
-    return { outcome: 'retake_required', rejection: rejectionFor('lowResolution') }
-  }
 
   let backText: string
   let backConfidence: number
