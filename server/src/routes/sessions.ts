@@ -3,39 +3,46 @@ import { z } from 'zod'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
 import { serializeSession } from '../lib/serialize.js'
-import { SESSION_ID_PATTERN } from '../lib/sessionId.js'
+import { activeDraft, clearCookie, issueCookie, newDraft, readDraft, renewDraft, revoked } from '../lib/draftAccess.js'
 
 export const sessionsRouter = Router()
 
 const includeRelations = { documents: true, bedPreferences: true } as const
 
-const createSessionSchema = z.object({
-  sessionId: z.string().regex(SESSION_ID_PATTERN),
+export const recoverDraft = asyncHandler(async (req, res) => {
+  const draft = readDraft(req)
+  if (!draft) {
+    res.json(null)
+    return
+  }
+  const { id } = draft.where
+  await renewDraft(req, res, id)
+  const session = await prisma.session.findFirst({ where: activeDraft(req, id), include: includeRelations })
+  res.json(session ? serializeSession(session) : null)
 })
 
-sessionsRouter.post(
-  '/',
-  asyncHandler(async (req, res) => {
-    const { sessionId } = createSessionSchema.parse(req.body)
+sessionsRouter.post('/', asyncHandler(async (req, res) => {
+  const { language } = z.object({ language: z.enum(['en', 'ml']) }).strict().parse(req.body)
+  const previous = readDraft(req)
+  const draft = newDraft()
+  const session = await prisma.$transaction(async (tx) => {
+    if (previous) await tx.session.updateMany({ where: previous.where, data: revoked })
+    return tx.session.create({ data: { ...draft.data, language }, include: includeRelations })
+  })
+  issueCookie(res, draft.token)
+  res.status(201).json(serializeSession(session))
+}))
 
-    // Registering is idempotent, but two requests for a new session at once (the browser registers it from more than one
-    // place) can both try to create it; the loser hits the unique constraint and simply reads what the winner created.
-    const register = () =>
-      prisma.session.upsert({
-        where: { id: sessionId },
-        update: {},
-        // The app starts in English, and the browser only reports the language when it changes.
-        create: { id: sessionId, language: 'en' },
-        include: includeRelations,
-      })
-    const session = await register().catch((error: { code?: string }) => {
-      if (error?.code === 'P2002') return register()
-      throw error
-    })
+sessionsRouter.post('/:sessionId/activity', asyncHandler(async (req, res) => {
+  await renewDraft(req, res, req.params.sessionId as string)
+  res.json({ ok: true })
+}))
 
-    res.status(200).json(serializeSession(session))
-  }),
-)
+sessionsRouter.delete('/:sessionId', asyncHandler(async (req, res) => {
+  await prisma.session.updateMany({ where: activeDraft(req, req.params.sessionId as string), data: revoked })
+  clearCookie(res)
+  res.json({ ok: true })
+}))
 
 sessionsRouter.get(
   '/:sessionId',

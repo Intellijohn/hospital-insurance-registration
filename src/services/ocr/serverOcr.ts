@@ -1,5 +1,4 @@
-import { ApiError, apiRequest } from '@/services/api/httpClient'
-import { registerSession } from '@/services/api/sessionApi'
+import { apiRequest } from '@/services/api/httpClient'
 import { useSessionStore } from '@/state/sessionStore'
 import { loadImage } from '@/services/ocr/imagePreprocess'
 
@@ -36,17 +35,5 @@ export async function recognizeOnServer(imageDataUrl: string): Promise<ServerOcr
   const sessionId = useSessionStore.getState().sessionId
   if (!sessionId) throw new Error('No session for server OCR')
   const image = await compressForUpload(imageDataUrl)
-  const send = () =>
-    apiRequest<ServerOcrResult>('/api/ocr', { method: 'POST', body: JSON.stringify({ sessionId, image }) })
-  try {
-    return await send()
-  } catch (error) {
-    // Registration on the welcome page is fire-and-forget, so the API may never have heard of this session
-    // (e.g. it was down at that point). Registering is idempotent, so register now and retry once.
-    if (error instanceof ApiError && error.status === 404) {
-      await registerSession(sessionId)
-      return send()
-    }
-    throw error
-  }
+  return apiRequest<ServerOcrResult>('/api/ocr', { method: 'POST', body: JSON.stringify({ sessionId, image }) })
 }

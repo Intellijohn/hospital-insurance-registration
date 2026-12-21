@@ -1,22 +1,30 @@
-import type { BedPreferenceRecord, DocumentRecord, DocumentTypeId, LanguageCode, RelationToPatient } from '@/types'
-import { apiRequest } from './httpClient'
+import type { BedPreferenceRecord, DocumentRecord, DocumentTypeId, LanguageCode, RelationToPatient, SessionState } from '@/types'
+import { ApiError, apiRequest } from './httpClient'
 
-let registration: { id: string; ready: Promise<void> } | undefined
+export type Draft = SessionState & { sessionId: string; bedPreferencesConfirmed: boolean }
 
-export function registerSession(sessionId: string): Promise<void> {
-  if (registration?.id === sessionId) return registration.ready
-  const ready = apiRequest<void>('/api/sessions', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId }),
-  }).finally(() => {
-    if (registration?.ready === ready) registration = undefined
-  })
-  registration = { id: sessionId, ready }
-  return ready
+export async function recoverDraft(signal: AbortSignal) {
+  try {
+    return await apiRequest<Draft | null>('/api/draft', { method: 'POST', signal })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
+}
+
+export function createDraft(language: LanguageCode) {
+  return apiRequest<Draft>('/api/sessions', { method: 'POST', body: JSON.stringify({ language }) })
+}
+
+export function reportActivity(id: string) {
+  return apiRequest('/api/sessions/' + id + '/activity', { method: 'POST' })
+}
+
+export function revokeDraft(id: string) {
+  return apiRequest('/api/sessions/' + id, { method: 'DELETE' })
 }
 
 export async function syncSessionLanguage(sessionId: string, language: LanguageCode): Promise<void> {
-  if (registration?.id === sessionId) await registration.ready
   await apiRequest(`/api/sessions/${sessionId}`, {
     method: 'PATCH',
     body: JSON.stringify({ language }),
@@ -29,7 +37,6 @@ export async function syncContactInfo(
   contactRelation: RelationToPatient,
   contactSignature: string | null,
 ): Promise<void> {
-  if (registration?.id === sessionId) await registration.ready
   await apiRequest(`/api/sessions/${sessionId}`, {
     method: 'PATCH',
     body: JSON.stringify({ contactPhone, contactRelation, contactSignature: contactSignature ?? undefined }),

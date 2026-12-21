@@ -1,3 +1,4 @@
+import { useDraftSave } from '@/state/useDraftSave'
 import { useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from '@/i18n/useTranslation'
@@ -18,6 +19,7 @@ const TOTAL = BED_PREFERENCE_DEFAULT_ORDER.length
 export function BedPreferencePage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { save, saving, saveFailed } = useDraftSave()
   const sessionId = useSessionStore((state) => state.sessionId)
   const language = useSessionStore((state) => state.language)
   const contactPhone = useSessionStore((state) => state.contactPhone)
@@ -61,13 +63,13 @@ export function BedPreferencePage() {
 
   const handleContinue = () => {
     if (!isComplete) return
-    setBedPreferenceOrder(order)
-    confirmBedPreferences()
-    if (sessionId) {
-      const records = order.map((id, index) => ({ id, rank: index + 1 }))
-      syncBedPreferences(sessionId, records, true).catch(() => console.warn('Bed preference sync failed'))
-    }
-    navigate('/review')
+    if (!sessionId) return
+    const records = order.map((id, index) => ({ id, rank: index + 1 }))
+    void save(() => syncBedPreferences(sessionId, records, true), () => {
+      setBedPreferenceOrder(order)
+      confirmBedPreferences()
+      navigate('/review')
+    })
   }
 
   return (
@@ -82,7 +84,9 @@ export function BedPreferencePage() {
               {t('bedPreference.rankAllHint')}
             </p>
           )}
+          {saveFailed && <p role="alert" className="text-center text-error-500">{t('common.saveFailed')}</p>}
           <PrimaryButton
+            loading={saving}
             onClick={handleContinue}
             disabled={!isComplete}
             aria-describedby={isComplete ? undefined : 'rank-hint'}

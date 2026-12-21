@@ -12,7 +12,6 @@ export function SuccessPage() {
   const submissionStatus = useSessionStore((state) => state.submissionStatus)
   const submissionResult = useSessionStore((state) => state.submissionResult)
   const resetSession = useSessionStore((state) => state.resetSession)
-  const startOrResumeSession = useSessionStore((state) => state.startOrResumeSession)
   const [copied, setCopied] = useState(false)
   const headingRef = useRef<HTMLHeadingElement | null>(null)
 
@@ -26,7 +25,6 @@ export function SuccessPage() {
 
   const handleBackToStart = () => {
     resetSession()
-    startOrResumeSession()
     navigate('/welcome')
   }
 

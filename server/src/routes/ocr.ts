@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { prisma } from '../prismaClient.js'
+import { checkDraft } from '../lib/draftAccess.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
 import { SESSION_ID_PATTERN } from '../lib/sessionId.js'
 
@@ -99,17 +99,12 @@ async function analyze(base64Source: string): Promise<ReadResult> {
   throw new HttpError(504, 'ocr_timeout')
 }
 
-// Sends a card photo to Azure Document Intelligence (prebuilt-read). Requires an existing session so the endpoint
-// can't be used as an anonymous OCR service. The image is processed in memory and never stored.
+// Send a card photo to Azure Document Intelligence only for the current browser's active draft.
 ocrRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const { sessionId, image } = bodySchema.parse(req.body)
-    const session = await prisma.session.findUnique({ where: { id: sessionId }, select: { id: true } })
-    if (!session) {
-      console.warn(`[ocr] unknown session ${sessionId}; rejecting`)
-      throw new HttpError(404, 'session_not_found')
-    }
+    await checkDraft(req, sessionId)
 
     const startedAt = Date.now()
     let result: ReadResult

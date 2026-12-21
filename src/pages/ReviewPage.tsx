@@ -4,18 +4,12 @@ import { LockKeyhole } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { cn } from '@/utils/cn'
 import { useSessionStore } from '@/state/sessionStore'
-import { contactInfoComplete, isDocumentSatisfied, requiredDocumentsSatisfied } from '@/utils/workflow'
+import { contactInfoComplete, requiredDocumentsSatisfied } from '@/utils/workflow'
 import { DOCUMENT_CHECKLIST } from '@/utils/documentMeta'
 import { BED_PREFERENCE_META_BY_ID } from '@/utils/bedPreferenceMeta'
 import { RELATION_OPTIONS } from '@/utils/relationMeta'
 import { submitIntake } from '@/services/api/submissionApi'
-import {
-  registerSession,
-  syncBedPreferences,
-  syncContactInfo,
-  syncDocumentResult,
-  syncSessionLanguage,
-} from '@/services/api/sessionApi'
+import { syncDocumentResult } from '@/services/api/sessionApi'
 import { ApiError } from '@/services/api/httpClient'
 import type { DocumentTypeId, ExtractedField } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
@@ -39,7 +33,6 @@ export function ReviewPage() {
   const language = useSessionStore((state) => state.language)
   const contactPhone = useSessionStore((state) => state.contactPhone)
   const contactRelation = useSessionStore((state) => state.contactRelation)
-  const contactSignature = useSessionStore((state) => state.contactSignature)
   const documents = useSessionStore((state) => state.documents)
   const bedPreferences = useSessionStore((state) => state.bedPreferences)
   const bedPreferencesConfirmed = useSessionStore((state) => state.bedPreferencesConfirmed)
@@ -49,8 +42,7 @@ export function ReviewPage() {
   const setDocumentResult = useSessionStore((state) => state.setDocumentResult)
 
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
-  // Local, not persisted: a 'submitting' status restored after a reload has no request behind it and
-  // must not lock the button. The server returns the existing reference for a repeat submit.
+  const [savingEdits, setSavingEdits] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const inFlightRef = useRef(false)
 
@@ -98,26 +90,26 @@ export function ReviewPage() {
 
   const discardDetailEdits = () => setDraftValues({})
 
-  /** Saves the edited details to the browser and the server. */
+  /** Saves the edited details in memory and on the server. */
   const saveDetailEdits = async () => {
-    const syncs = changedDocuments.map((meta) => {
+    const syncs = changedDocuments.map(async (meta) => {
       const updatedFields: ExtractedField[] = fieldKeysFor(meta.id)
         .map((labelKey) => ({ labelKey, value: shownValue(meta.id, labelKey).trim() }))
         .filter((field) => field.value.length > 0)
-      setDocumentResult(meta.id, { extractedFields: updatedFields })
-      if (!sessionId) return Promise.resolve()
+      if (!sessionId) return
       const record = documents[meta.id]
-      return syncDocumentResult(sessionId, meta.id, {
+      await syncDocumentResult(sessionId, meta.id, {
         status: record.status,
         captureMethod: record.captureMethod,
         capturedAt: record.capturedAt,
         rejection: record.rejection,
         extractedFields: updatedFields,
         documentReference: record.documentReference,
-      }).catch(() => console.warn('Document fields sync failed'))
+      })
+      if (useSessionStore.getState().sessionId === sessionId) setDocumentResult(meta.id, { extractedFields: updatedFields })
     })
-    setDraftValues({})
     await Promise.all(syncs)
+    setDraftValues({})
   }
 
   const orderedBedPreferences = useMemo(
@@ -132,32 +124,6 @@ export function ReviewPage() {
   if (!requiredDocumentsSatisfied(documents)) return <Navigate to="/documents" replace />
   if (!bedPreferencesConfirmed) return <Navigate to="/preferences" replace />
 
-  /**
-   * Every earlier step saves to the server in the background and carries on if that fails, so the server may have
-   * missed some of it. Sends it all again (each call is idempotent) and throws if anything can't be saved: a
-   * registration must never reach the hospital without, say, the patient's phone number.
-   */
-  const resendEverything = async (id: string) => {
-    await registerSession(id)
-    if (language) await syncSessionLanguage(id, language)
-    if (contactPhone && contactRelation) await syncContactInfo(id, contactPhone, contactRelation, contactSignature)
-    await syncBedPreferences(id, orderedBedPreferences, true)
-    // Read from the store, not this render's copy: edits may have been saved to it just before.
-    const saved = Object.values(useSessionStore.getState().documents).filter(isDocumentSatisfied)
-    await Promise.all(
-      saved.map(({ documentType, status, captureMethod, capturedAt, rejection, extractedFields, documentReference }) =>
-        syncDocumentResult(id, documentType, {
-          status,
-          captureMethod,
-          capturedAt,
-          rejection,
-          extractedFields,
-          documentReference,
-        }),
-      ),
-    )
-  }
-
   const handleSubmit = async () => {
     if (!sessionId || !confirmed || !medisepEligible || inFlightRef.current) return
     inFlightRef.current = true
@@ -167,11 +133,13 @@ export function ReviewPage() {
     try {
       // Anything typed but not saved yet goes with the submission.
       if (detailsDirty) await saveDetailEdits()
-      await resendEverything(sessionId)
+      if (useSessionStore.getState().sessionId !== sessionId) return
       const result = await submitIntake(sessionId)
+      if (useSessionStore.getState().sessionId !== sessionId) return
       setSubmissionResult(result)
       navigate('/success')
     } catch (error) {
+      if (useSessionStore.getState().sessionId !== sessionId) return
       setSubmissionStatus('failed')
       setSubmitError(
         error instanceof ApiError && error.status === 422
@@ -191,7 +159,7 @@ export function ReviewPage() {
       title={t('review.title')}
       step={4}
       onBack={() => navigate('/preferences')}
-      backDisabled={isSubmitting}
+      backDisabled={isSubmitting || savingEdits}
       footer={
         <>
           {submitError && (
@@ -210,7 +178,7 @@ export function ReviewPage() {
               {t('review.eligibilityRequired')}
             </Notice>
           )}
-          <PrimaryButton onClick={handleSubmit} loading={isSubmitting} disabled={!confirmed || !medisepEligible}>
+          <PrimaryButton onClick={handleSubmit} loading={isSubmitting || savingEdits} disabled={!confirmed || !medisepEligible}>
             {isSubmitting ? t('review.submittingButton') : submitError ? t('review.retryButton') : t('review.submitButton')}
           </PrimaryButton>
           <p className="flex items-center justify-center gap-1.5 text-meta text-ink-600">
@@ -230,7 +198,7 @@ export function ReviewPage() {
                 key={meta.id}
                 meta={meta}
                 record={documents[meta.id]}
-                disabled={isSubmitting}
+                disabled={isSubmitting || savingEdits}
                 onReplace={() => navigate(`/documents/${meta.id}`)}
                 onAdd={() => navigate(`/documents/${meta.id}`)}
               />
@@ -268,7 +236,7 @@ export function ReviewPage() {
                           id={inputId}
                           type="text"
                           value={value}
-                          disabled={isSubmitting}
+                          disabled={isSubmitting || savingEdits}
                           placeholder={t('review.notDetectedPlaceholder')}
                           onChange={(event) => onChange(event.target.value)}
                           className={cn(boxClass, 'min-h-12')}
@@ -284,7 +252,7 @@ export function ReviewPage() {
                               id={inputId}
                               rows={4}
                               value={value}
-                              disabled={isSubmitting}
+                              disabled={isSubmitting || savingEdits}
                               placeholder={t('review.notDetectedPlaceholder')}
                               onChange={(event) => onChange(event.target.value)}
                               className={cn(boxClass, 'min-h-28 resize-y leading-relaxed')}
@@ -293,7 +261,7 @@ export function ReviewPage() {
                             <EligibilityCheck
                               sessionId={sessionId}
                               medisepId={value}
-                              disabled={isSubmitting}
+                              disabled={isSubmitting || savingEdits}
                               onResult={handleEligibilityResult}
                             >
                               {textInput}
@@ -309,10 +277,13 @@ export function ReviewPage() {
               ))}
               {detailsDirty && (
                 <div className="flex flex-col gap-2.5">
-                  <PrimaryButton onClick={saveDetailEdits} disabled={isSubmitting}>
+                  <PrimaryButton loading={savingEdits} onClick={() => {
+                    setSavingEdits(true)
+                    saveDetailEdits().catch(() => setSubmitError('network')).finally(() => setSavingEdits(false))
+                  }} disabled={isSubmitting || savingEdits}>
                     {t('review.save')}
                   </PrimaryButton>
-                  <SecondaryButton onClick={discardDetailEdits} disabled={isSubmitting}>
+                  <SecondaryButton onClick={discardDetailEdits} disabled={isSubmitting || savingEdits}>
                     {t('review.cancel')}
                   </SecondaryButton>
                 </div>
@@ -327,7 +298,7 @@ export function ReviewPage() {
           action={
             <TextButton
               onClick={() => navigate('/contact')}
-              disabled={isSubmitting}
+              disabled={isSubmitting || savingEdits}
               aria-label={`${t('review.edit')}: ${t('review.contactSection')}`}
             >
               {t('review.edit')}
@@ -354,7 +325,7 @@ export function ReviewPage() {
           action={
             <TextButton
               onClick={() => navigate('/preferences')}
-              disabled={isSubmitting}
+              disabled={isSubmitting || savingEdits}
               aria-label={`${t('review.edit')}: ${t('review.preferencesSection')}`}
             >
               {t('review.edit')}
@@ -383,7 +354,7 @@ export function ReviewPage() {
             type="checkbox"
             checked={confirmed}
             onChange={(event) => setConfirmed(event.target.checked)}
-            disabled={isSubmitting}
+            disabled={isSubmitting || savingEdits}
             className="mt-0.5 size-[22px] shrink-0 accent-primary-700"
           />
           <span>{t('review.confirmCheckbox')}</span>

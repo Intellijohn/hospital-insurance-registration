@@ -1,8 +1,10 @@
 import express from 'express'
+import { pathToFileURL } from 'node:url'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
-import { sessionsRouter } from './routes/sessions.js'
+import { recoverDraft, sessionsRouter } from './routes/sessions.js'
+import { requireDraft, requireIntakeClient } from './lib/draftAccess.js'
 import { documentsRouter } from './routes/documents.js'
 import { documentPdfsRouter } from './routes/documentPdfs.js'
 import { bedPreferencesRouter } from './routes/bedPreferences.js'
@@ -26,23 +28,22 @@ if (!isStaffAuthConfigured()) {
 }
 
 const PORT = Number(process.env.PORT ?? 4000)
-// The web app and the API share one origin (Caddy in production, the Vite proxy in development), so cross-origin
-// access is off unless CORS_ORIGIN lists the origins that may call the API. A '*' must be asked for explicitly.
+// Production uses a single origin. Allow explicit development origins only.
 const ALLOWED_ORIGIN = (process.env.CORS_ORIGIN ?? 'http://localhost:5173')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean)
 if (ALLOWED_ORIGIN.includes('*')) {
-  console.warn('CORS_ORIGIN contains "*": any website can call this API from a browser. List the real origins instead.')
+  console.warn('Ignoring wildcard CORS_ORIGIN for credentialed requests.')
 }
 
-const app = express()
+export const app = express()
 app.disable('x-powered-by')
 // Number of proxies in front of the API (Caddy in production, the Vite proxy in development); needed so rate limits
 // count each visitor and not the proxy.
 app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1))
 app.use(helmet())
-app.use(cors({ origin: ALLOWED_ORIGIN.includes('*') ? true : ALLOWED_ORIGIN }))
+app.use(cors({ origin: ALLOWED_ORIGIN.filter((origin) => origin !== '*'), credentials: process.env.NODE_ENV !== 'production' }))
 
 // Patient data must never be kept by a browser cache or a shared proxy.
 app.use('/api', (_req, res, next) => {
@@ -67,6 +68,7 @@ app.put('/api/sessions/:sessionId/documents/:documentType/pdf', limit(20))
 app.post('/api/sessions/:sessionId/submit', limit(10))
 app.post('/api/sessions/:sessionId/eligibility', limit(10))
 
+app.use(['/api/sessions', '/api/ocr', '/api/draft'], requireIntakeClient)
 // Card photos are far bigger than the 1mb default, so the OCR route gets its own parser, mounted first.
 app.use('/api/ocr', express.json({ limit: '12mb' }), ocrRouter)
 app.use(express.json({ limit: '1mb' }))
@@ -78,7 +80,8 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' })
 })
 
-app.use('/api/sessions/:sessionId', requireValidSessionId)
+app.post('/api/draft', recoverDraft)
+app.use('/api/sessions/:sessionId', requireValidSessionId, requireDraft)
 app.use('/api/sessions', sessionsRouter)
 // Mounted before the documents router: its own raw parser takes PDFs up to 100MB.
 app.use('/api/sessions/:sessionId/documents/:documentType/pdf', documentPdfsRouter)
@@ -90,6 +93,6 @@ app.use('/api/amala', amalaRouter)
 
 app.use(errorMiddleware)
 
-app.listen(PORT, () => {
-  console.log(`API listening on http://localhost:${PORT}`)
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`))
+}

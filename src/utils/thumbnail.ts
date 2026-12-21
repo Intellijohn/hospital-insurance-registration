@@ -1,10 +1,7 @@
 const THUMBNAIL_LONG_SIDE = 480
 const THUMBNAIL_JPEG_QUALITY = 0.7
 
-/**
- * Shrinks a captured photo to a small preview. The full-size capture can be several MB, and the whole
- * session is persisted to localStorage (about 5MB), so only the thumbnail may be kept in the store.
- */
+/** Keep only a small preview in the document checklist to limit memory use. */
 export function makeThumbnail(dataUrl: string): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image()

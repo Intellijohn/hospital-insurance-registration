@@ -15,7 +15,7 @@ import {
 import { syncDocumentResult } from '@/services/api/sessionApi'
 import { isServiceProblem } from '@/services/api/httpClient'
 import { buildDocumentPdf, PDF_DOCUMENT_TYPES, uploadDocumentPdf } from '@/services/api/documentPdfApi'
-import type { CaptureMethod, CapturedFile, CapturedSideResult, DocumentSide, DocumentTypeId } from '@/types'
+import type { CaptureMethod, CapturedSideResult, DocumentTypeId } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
 import { SecondaryButton } from '@/components/common/SecondaryButton'
@@ -51,16 +51,16 @@ function AcceptedImages({ images }: { images: AcceptedImageItem[] }) {
   )
 }
 
-interface LocationState {
-  file?: CapturedFile
-  side?: DocumentSide
-  front?: CapturedSideResult
-}
-
 export function DocumentProcessingPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const location = useLocation()
+  const { state } = useLocation()
+  const stageCapture = useSessionStore((store) => store.stageCapture)
+  // Staging the next side must not invalidate this page before navigation commits.
+  const [capture] = useState(() => {
+    const pending = useSessionStore.getState().capture
+    return pending?.id === state?.captureId ? pending : null
+  })
   const { documentType } = useParams<{ documentType: string }>()
 
   const sessionId = useSessionStore((state) => state.sessionId)
@@ -68,10 +68,9 @@ export function DocumentProcessingPage() {
   const setDocumentProcessing = useSessionStore((state) => state.setDocumentProcessing)
   const setDocumentResult = useSessionStore((state) => state.setDocumentResult)
 
-  const locationState = location.state as LocationState | null
-  const file = locationState?.file
-  const side = locationState?.side
-  const frontState = locationState?.front
+  const file = capture?.file
+  const side = capture?.side
+  const frontState = capture?.front
 
   const [attempt, setAttempt] = useState(1)
   const [result, setResult] = useState<DocumentProcessResult | null>(null)
@@ -150,6 +149,7 @@ export function DocumentProcessingPage() {
           })
 
     run.then(async (processed) => {
+      if (useSessionStore.getState().sessionId !== sessionId) return
       let outcome = processed
       const capturedAt = new Date().toISOString()
       const isImage = file.mimeType !== 'application/pdf'
@@ -161,6 +161,7 @@ export function DocumentProcessingPage() {
       if (outcome.outcome === 'accepted' && PDF_DOCUMENT_TYPES.includes(documentType as DocumentTypeId)) {
         try {
           const pdf = await buildDocumentPdf(isBackStep && frontState ? [frontState.dataUrl, croppedSource] : [croppedSource])
+          if (useSessionStore.getState().sessionId !== sessionId) return
           await uploadDocumentPdf(sessionId, documentType as DocumentTypeId, pdf)
         } catch (error) {
           console.warn('Document PDF upload failed', error)
@@ -181,23 +182,24 @@ export function DocumentProcessingPage() {
             : [{ src: croppedSource }]
         setAcceptedImages(images.filter((image) => image.src.startsWith('data:image/')))
       }
-      setDocumentResult(documentType as DocumentTypeId, {
-        status: outcome.outcome,
-        captureMethod: file.captureMethod,
-        previewDataUrl,
-        capturedAt,
-        rejection: outcome.rejection,
-        extractedFields: outcome.extractedFields,
-        documentReference: outcome.documentReference,
-      })
-      syncDocumentResult(sessionId, documentType as DocumentTypeId, {
+      if (useSessionStore.getState().sessionId !== sessionId) return
+      const record = {
         status: outcome.outcome,
         captureMethod: file.captureMethod,
         capturedAt,
         rejection: outcome.rejection,
         extractedFields: outcome.extractedFields,
         documentReference: outcome.documentReference,
-      }).catch(() => console.warn('Document result sync failed'))
+      }
+      try {
+        await syncDocumentResult(sessionId, documentType as DocumentTypeId, record)
+        if (useSessionStore.getState().sessionId !== sessionId) return
+        setDocumentResult(documentType as DocumentTypeId, { ...record, previewDataUrl })
+      } catch {
+        if (useSessionStore.getState().sessionId !== sessionId) return
+        setDocumentResult(documentType as DocumentTypeId, { status: 'failed' })
+        outcome = { outcome: 'failed', systemProblem: true }
+      }
       setResult(outcome)
       runningRef.current = false
     })
@@ -206,7 +208,7 @@ export function DocumentProcessingPage() {
 
   if (!language) return <Navigate to="/language" replace />
   if (!validDocumentType) return <Navigate to="/documents" replace />
-  if (!file) return <Navigate to={`/documents/${documentType}`} replace />
+  if (!file) return <Navigate to="/documents" replace />
 
   const meta = DOCUMENT_META_BY_ID[documentType as DocumentTypeId]
   if (meta.requiresBackSide && side === 'back' && !frontState) {
@@ -220,10 +222,10 @@ export function DocumentProcessingPage() {
 
   const goToCapture = (method: CaptureMethod) =>
     isBackStep
-      ? navigate(`/documents/${documentType}?mode=${method}&side=back`, { replace: true, state: { front: frontState } })
+      ? navigate(`/documents/${documentType}?mode=${method}&side=back`, { replace: true, state: stageCapture({ front: frontState }) })
       : navigate(`/documents/${documentType}?mode=${method}`, { replace: true })
   const goToBackSide = () =>
-    frontResult && navigate(`/documents/${documentType}?side=back`, { state: { front: frontResult } })
+    frontResult && navigate(`/documents/${documentType}?side=back`, { state: stageCapture({ front: frontResult }) })
   const handleTryAgain = () => setAttempt((a) => a + 1)
   const handleContinue = () => navigate('/documents')
 

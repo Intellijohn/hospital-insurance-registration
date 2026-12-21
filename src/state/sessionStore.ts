@@ -1,8 +1,11 @@
+import type { Draft } from '@/services/api/sessionApi'
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 import { DOCUMENT_CHECKLIST } from '@/utils/documentMeta'
 import { BED_PREFERENCE_DEFAULT_ORDER } from '@/utils/bedPreferenceMeta'
 import type {
+  CapturedFile,
+  CapturedSideResult,
+  DocumentSide,
   BedPreferenceId,
   BedPreferenceRecord,
   DocumentRecord,
@@ -26,18 +29,22 @@ function createDefaultBedPreferences(): BedPreferenceRecord[] {
   return BED_PREFERENCE_DEFAULT_ORDER.map((item, index) => ({ id: item.id, rank: index + 1 }))
 }
 
-// A session ID is the only thing protecting a patient's data on the server, so it comes from the browser's secure
-// random generator. getRandomValues works on plain-HTTP pages too, where randomUUID doesn't exist.
 function generateId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   const random = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return `${prefix}-${random}`
 }
 
-// An unfinished registration left on a shared phone is dropped after this long, so the next person starts clean.
-const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000
+// History entries carry only an opaque ID. Keep the latest capture in memory.
+interface Capture {
+  file?: CapturedFile
+  side?: DocumentSide
+  front?: CapturedSideResult
+}
 
 interface SessionStore {
+  capture: (Capture & { id: string }) | null
+  stageCapture: (capture: Capture) => { captureId: string }
   sessionId: string | null
   createdAt: string | null
   language: LanguageCode | null
@@ -50,7 +57,7 @@ interface SessionStore {
   submissionStatus: SubmissionStatus
   submissionResult: SubmissionResult | null
 
-  startOrResumeSession: () => { resumed: boolean }
+  restoreDraft: (draft: Draft) => void
   setLanguage: (language: LanguageCode) => void
   setContactInfo: (phone: string, relation: RelationToPatient, signature: string) => void
   setDocumentProcessing: (documentType: DocumentTypeId) => void
@@ -66,6 +73,7 @@ interface SessionStore {
 }
 
 const initialState = {
+  capture: null,
   sessionId: null as string | null,
   createdAt: null as string | null,
   language: null as LanguageCode | null,
@@ -79,109 +87,86 @@ const initialState = {
   submissionResult: null as SubmissionResult | null,
 }
 
-export const useSessionStore = create<SessionStore>()(
-  persist(
-    (set, get) => ({
-      ...initialState,
+export const useSessionStore = create<SessionStore>()((set) => ({
+  ...initialState,
 
-      startOrResumeSession: () => {
-        const existing = get().sessionId
-        const createdAt = get().createdAt
-        const expired =
-          get().submissionStatus !== 'submitted' && !!createdAt && Date.now() - new Date(createdAt).getTime() > SESSION_MAX_AGE_MS
-        if (existing && !expired) {
-          return { resumed: true }
-        }
-        if (expired) {
-          set({ ...initialState, documents: createDefaultDocuments(), bedPreferences: createDefaultBedPreferences() })
-        }
-        set({
-          sessionId: generateId('session'),
-          createdAt: new Date().toISOString(),
-        })
-        return { resumed: false }
+  restoreDraft: (draft) => set({ ...initialState, ...draft }),
+
+  stageCapture: (capture) => {
+    const id = generateId('capture')
+    set({ capture: { ...capture, id } })
+    return { captureId: id }
+  },
+
+  setLanguage: (language) => set({ language }),
+
+  setContactInfo: (phone, relation, signature) =>
+    set({ contactPhone: phone, contactRelation: relation, contactSignature: signature }),
+
+  setDocumentProcessing: (documentType) =>
+    set((state) => ({
+      documents: {
+        ...state.documents,
+        [documentType]: {
+          ...state.documents[documentType],
+          status: 'processing',
+          rejection: undefined,
+        },
       },
+    })),
 
-      setLanguage: (language) => set({ language }),
-
-      setContactInfo: (phone, relation, signature) =>
-        set({ contactPhone: phone, contactRelation: relation, contactSignature: signature }),
-
-      setDocumentProcessing: (documentType) =>
-        set((state) => ({
-          documents: {
-            ...state.documents,
-            [documentType]: {
-              ...state.documents[documentType],
-              status: 'processing',
-              rejection: undefined,
-            },
+  setDocumentResult: (documentType, patch) =>
+    set((state) => {
+      const current = state.documents[documentType]
+      return {
+        documents: {
+          ...state.documents,
+          [documentType]: {
+            ...current,
+            ...patch,
+            version: current.version + 1,
           },
-        })),
-
-      setDocumentResult: (documentType, patch) =>
-        set((state) => {
-          const current = state.documents[documentType]
-          return {
-            documents: {
-              ...state.documents,
-              [documentType]: {
-                ...current,
-                ...patch,
-                version: current.version + 1,
-              },
-            },
-          }
-        }),
-
-      clearDocument: (documentType) =>
-        set((state) => ({
-          documents: {
-            ...state.documents,
-            [documentType]: { documentType, status: 'not_uploaded', version: state.documents[documentType].version },
-          },
-        })),
-
-      setBedPreferenceRank: (rank, id) =>
-        set((state) => {
-          const current = state.bedPreferences
-          const previousRankOfId = current.find((item) => item.id === id)?.rank
-          if (previousRankOfId === rank) return state
-          return {
-            bedPreferences: current.map((item) => {
-              if (item.id === id) return { ...item, rank }
-              if (previousRankOfId !== undefined && item.rank === rank) return { ...item, rank: previousRankOfId }
-              return item
-            }),
-          }
-        }),
-
-      setBedPreferenceOrder: (ids) => set({ bedPreferences: ids.map((id, index) => ({ id, rank: index + 1 })) }),
-
-      confirmBedPreferences: () => set({ bedPreferencesConfirmed: true }),
-
-      setSubmissionStatus: (submissionStatus) => set({ submissionStatus }),
-
-      // Once the hospital has the registration, the details it was made of are wiped from this device: the success
-      // page only needs the reference number, and the phone may be shared.
-      setSubmissionResult: (submissionResult) =>
-        set((state) => ({
-          submissionResult,
-          submissionStatus: 'submitted',
-          contactPhone: null,
-          contactSignature: null,
-          documents: Object.fromEntries(
-            Object.entries(state.documents).map(([id, record]) => [
-              id,
-              { ...record, extractedFields: undefined, previewDataUrl: undefined, rejection: undefined },
-            ]),
-          ) as typeof state.documents,
-        })),
-
-      resetSession: () => set({ ...initialState, documents: createDefaultDocuments(), bedPreferences: createDefaultBedPreferences() }),
+        },
+      }
     }),
-    {
-      name: 'hospital-intake-session',
-    },
-  ),
-)
+
+  clearDocument: (documentType) =>
+    set((state) => ({
+      documents: {
+        ...state.documents,
+        [documentType]: { documentType, status: 'not_uploaded', version: state.documents[documentType].version },
+      },
+    })),
+
+  setBedPreferenceRank: (rank, id) =>
+    set((state) => {
+      const current = state.bedPreferences
+      const previousRankOfId = current.find((item) => item.id === id)?.rank
+      if (previousRankOfId === rank) return state
+      return {
+        bedPreferences: current.map((item) => {
+          if (item.id === id) return { ...item, rank }
+          if (previousRankOfId !== undefined && item.rank === rank) return { ...item, rank: previousRankOfId }
+          return item
+        }),
+      }
+    }),
+
+  setBedPreferenceOrder: (ids) => set({ bedPreferences: ids.map((id, index) => ({ id, rank: index + 1 })) }),
+
+  confirmBedPreferences: () => set({ bedPreferencesConfirmed: true }),
+
+  setSubmissionStatus: (submissionStatus) => set({ submissionStatus }),
+
+  // Once the hospital has the registration, the details it was made of are wiped from this device: the success
+  // page only needs the reference number, and the phone may be shared.
+  setSubmissionResult: (submissionResult) =>
+    set((state) => ({
+      ...initialState,
+      language: state.language,
+      submissionResult,
+      submissionStatus: 'submitted',
+    })),
+
+  resetSession: () => set({ ...initialState, documents: createDefaultDocuments(), bedPreferences: createDefaultBedPreferences() }),
+}))

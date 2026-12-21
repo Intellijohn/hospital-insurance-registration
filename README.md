@@ -69,6 +69,32 @@ preauth-documents/
 - PDFs of registrations that are never submitted stay under `pending-intake/`; a lifecycle
   management rule on that prefix should delete them after a few days.
 
+## Recovering a registration after refresh
+
+Before rolling out the API, review and apply the additive SQL change once on the target
+database, following the process above. Run these commands from `server/`:
+
+```sh
+npx prisma db execute --file sql/004_intake_draft_access.sql
+npx prisma generate
+```
+
+Deploy the web and API changes together. Use HTTPS with the same host for the app and
+`/api`, leaving `VITE_API_BASE_URL` empty. Local development uses the Vite proxy on
+localhost. Plain HTTP on a phone's LAN address cannot set the secure cookie.
+
+- Starting a registration creates a server-generated session and a `__Host-intake`
+  cookie (HttpOnly, Secure, SameSite=Strict). Only a hash of the secret is stored on the session.
+  Existing sessions without that credential cannot be recovered.
+- On startup `POST /api/draft` restores the current browser's saved steps into memory.
+  A refresh during a capture or before saving edits can lose the unfinished work.
+  Closing a tab does not revoke the cookie. The same browser can resume within the idle window.
+- The API checks the cookie, requested ID, expiry and submission status for patient operations.
+  Recovery and activity reports renew the 15-minute window. Starting over and submission
+  revoke prior access. Expiry blocks recovery without deleting database rows or pending PDFs.
+- Run `npm test` from `server/` for HTTP tests with a simulated database. From the repo root
+  run `node --test tests/sessionPrivacy.test.mjs` for browser timer tests.
+
 ## Aadhaar encryption key
 
 Aadhaar numbers (in `amala.intake.aadhaarNumber` and the `fields.aadhaarNumber` entry of
@@ -105,8 +131,8 @@ Rotation log: `k1` (2026-10-15) → `k2` (2026-10-16), 4 values re-encrypted.
 ## Staff API (`/api/amala`)
 
 The staff routes under `/api/amala` (list, read, create, update, delete intake records) need a
-shared staff key. The patient routes (`/api/sessions/*`, `/api/ocr`) stay open, since patients
-register from their phones without logging in.
+shared staff key. Patients can start a registration without a staff login. The patient
+routes for an existing draft and OCR require its cookie and the `X-Intake-Request: 1` header.
 
 | Variable | Meaning |
 | --- | --- |

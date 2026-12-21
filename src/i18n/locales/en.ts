@@ -3,6 +3,7 @@ export const en = {
     name: 'Hospital Intake',
   },
   common: {
+    saveFailed: 'Could not save this step. Check your connection and try again.',
     changeLanguage: 'Change language',
     back: 'Back',
   },
@@ -312,7 +313,7 @@ export const en = {
     incompleteBody: 'Some required documents are missing. Please check your documents and try again.',
     notEligibleBody: 'Your MEDISEP ID hasn’t been confirmed as eligible. Tap “Check eligibility” next to it, then submit again.',
     eligibilityRequired: 'You can submit once your MEDISEP ID is shown as eligible. Tap “Check eligibility” next to it above.',
-    networkBody: 'Please check your internet connection and try again. Your information is saved on this device.',
+    networkBody: 'Check your connection and try again. Only saved steps can be restored after refreshing.',
     secureNote: 'Your documents are securely submitted and used only for your hospital admission.',
     eligibility: {
       button: 'Check eligibility',

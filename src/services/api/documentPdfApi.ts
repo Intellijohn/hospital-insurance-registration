@@ -1,7 +1,5 @@
 import type { DocumentTypeId } from '@/types'
-import { ApiError } from './httpClient'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+import { ApiError, intakeFetch } from './httpClient'
 
 /** Documents kept as a PDF in Azure Blob Storage once accepted. Matches the server's PDF_DOCUMENT_TYPE_IDS. */
 export const PDF_DOCUMENT_TYPES: readonly DocumentTypeId[] = ['aadhaar', 'insuranceCard']
@@ -69,7 +67,7 @@ export async function buildDocumentPdf(sources: string[]): Promise<Uint8Array> {
 
 /** Fetches a document's stored PDF as a data URL, ready for the PDF renderer. */
 export async function fetchDocumentPdf(sessionId: string, documentType: DocumentTypeId): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/documents/${documentType}/pdf`)
+  const response = await intakeFetch(`/api/sessions/${sessionId}/documents/${documentType}/pdf`)
   if (!response.ok) throw new ApiError(response.status, 'pdf_fetch_failed')
   const blob = await response.blob()
   return new Promise((resolve, reject) => {
@@ -82,7 +80,7 @@ export async function fetchDocumentPdf(sessionId: string, documentType: Document
 
 export async function uploadDocumentPdf(sessionId: string, documentType: DocumentTypeId, pdf: Uint8Array): Promise<void> {
   if (pdf.byteLength > MAX_DOCUMENT_PDF_BYTES) throw new ApiError(413, 'pdf_too_large')
-  const response = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/documents/${documentType}/pdf`, {
+  const response = await intakeFetch(`/api/sessions/${sessionId}/documents/${documentType}/pdf`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/pdf' },
     body: new Blob([pdf as BlobPart], { type: 'application/pdf' }),

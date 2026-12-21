@@ -1,3 +1,4 @@
+import { useDraftSave } from '@/state/useDraftSave'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from '@/i18n/useTranslation'
@@ -12,6 +13,7 @@ import { ml } from '@/i18n/locales/ml'
 
 export function LanguagePage() {
   const navigate = useNavigate()
+  const { save, saving, saveFailed } = useDraftSave()
   const sessionId = useSessionStore((state) => state.sessionId)
   const storedLanguage = useSessionStore((state) => state.language)
   const setLanguage = useSessionStore((state) => state.setLanguage)
@@ -21,11 +23,11 @@ export function LanguagePage() {
 
   const handleContinue = () => {
     if (!selected) return
-    setLanguage(selected)
-    if (sessionId) {
-      syncSessionLanguage(sessionId, selected).catch(() => console.warn('Language sync failed'))
-    }
-    navigate('/contact')
+    if (!sessionId) return
+    void save(() => syncSessionLanguage(sessionId, selected), () => {
+      setLanguage(selected)
+      navigate('/contact')
+    })
   }
 
   return (
@@ -33,9 +35,12 @@ export function LanguagePage() {
       title={t('language.title')}
       onBack={() => navigate('/welcome')}
       footer={
-        <PrimaryButton lang={language} onClick={handleContinue} disabled={!selected}>
-          {t('language.continue')}
-        </PrimaryButton>
+        <>
+          {saveFailed && <p role="alert" className="text-center text-error-500">{t('common.saveFailed')}</p>}
+          <PrimaryButton loading={saving} lang={language} onClick={handleContinue} disabled={!selected}>
+            {t('language.continue')}
+          </PrimaryButton>
+        </>
       }
     >
       <div className="mb-6">

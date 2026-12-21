@@ -4,7 +4,7 @@ import { Camera, CameraOff, FileUp } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useSessionStore } from '@/state/sessionStore'
 import { DOCUMENT_META_BY_ID } from '@/utils/documentMeta'
-import type { CaptureMethod, CapturedFile, CapturedSideResult, DocumentTypeId } from '@/types'
+import type { CaptureMethod, CapturedFile, DocumentTypeId } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
@@ -26,7 +26,9 @@ function parseMode(value: string | null): Mode {
 export function DocumentCapturePage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const location = useLocation()
+  const { state } = useLocation()
+  const stageCapture = useSessionStore((store) => store.stageCapture)
+  const [capture] = useState(() => useSessionStore.getState().capture)
   const { documentType } = useParams<{ documentType: string }>()
   const [searchParams] = useSearchParams()
   const language = useSessionStore((state) => state.language)
@@ -47,7 +49,7 @@ export function DocumentCapturePage() {
 
   const meta = DOCUMENT_META_BY_ID[documentType as DocumentTypeId]
   const isBackSide = Boolean(meta.requiresBackSide) && searchParams.get('side') === 'back'
-  const frontSideResult = (location.state as { front?: CapturedSideResult } | null)?.front
+  const frontSideResult = capture?.id === state?.captureId ? capture?.front : undefined
 
   // Lost the front side's OCR text (e.g. a refresh mid-flow) — start the two-side capture over.
   if (isBackSide && !frontSideResult) return <Navigate to={`/documents/${documentType}`} replace />
@@ -77,10 +79,10 @@ export function DocumentCapturePage() {
     if (!captured) return
     if (meta.requiresBackSide) {
       navigate(`/documents/${documentType}/processing`, {
-        state: isBackSide ? { file: captured, side: 'back', front: frontSideResult } : { file: captured, side: 'front' },
+        state: stageCapture({ file: captured, side: isBackSide ? 'back' : 'front', front: frontSideResult }),
       })
     } else {
-      navigate(`/documents/${documentType}/processing`, { state: { file: captured } })
+      navigate(`/documents/${documentType}/processing`, { state: stageCapture({ file: captured }) })
     }
   }
 

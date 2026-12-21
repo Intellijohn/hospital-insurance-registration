@@ -1,7 +1,7 @@
-// Unset in production: the app is served behind the same reverse proxy (Caddy) as the
-// API, so relative paths like `/api/...` resolve same-origin with no CORS involved.
-// Only local dev (frontend on :5173, API on :4000) needs this set to an absolute URL.
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
+import { useSessionStore } from '@/state/sessionStore'
+
+// Keep the HttpOnly draft cookie on the website host, including on Cloudflare.
+const API_BASE_URL = import.meta.env.DEV ? import.meta.env.VITE_API_BASE_URL ?? '' : ''
 
 export class ApiError extends Error {
   status: number
@@ -18,8 +18,26 @@ export function isServiceProblem(error: unknown): boolean {
   return error instanceof TypeError
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export async function intakeFetch(path: string, init?: RequestInit) {
+  const { sessionId } = useSessionStore.getState()
+  const headers = new Headers(init?.headers)
+  headers.set('X-Intake-Request', '1')
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  })
+  const current = useSessionStore.getState()
+  if (response.status === 401 && sessionId && current.sessionId === sessionId && current.submissionStatus !== 'submitted') {
+    current.resetSession()
+  }
+  return response
+}
+
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await intakeFetch(path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   })

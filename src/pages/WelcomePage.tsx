@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useDraftSave } from '@/state/useDraftSave'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, Circle, Clock, LockKeyhole } from 'lucide-react'
 import { useTranslation } from '@/i18n/useTranslation'
 import { useSessionStore } from '@/state/sessionStore'
 import { getResumeTarget, hasSessionProgress, isDocumentSatisfied } from '@/utils/workflow'
 import { DOCUMENT_META_BY_ID, REQUIRED_DOCUMENTS } from '@/utils/documentMeta'
-import { registerSession, syncSessionLanguage } from '@/services/api/sessionApi'
+import { createDraft, syncSessionLanguage } from '@/services/api/sessionApi'
 import type { LanguageCode } from '@/types'
 import { AppShell } from '@/components/layout/AppShell'
 import { PrimaryButton } from '@/components/common/PrimaryButton'
@@ -23,8 +24,7 @@ const LANGUAGES: { code: LanguageCode; label: string }[] = [
 
 export function WelcomePage() {
   const navigate = useNavigate()
-  const startOrResumeSession = useSessionStore((state) => state.startOrResumeSession)
-  const resetSession = useSessionStore((state) => state.resetSession)
+  const { save, saving, saveFailed } = useDraftSave()
   const sessionId = useSessionStore((state) => state.sessionId)
   const language = useSessionStore((state) => state.language)
   const setLanguage = useSessionStore((state) => state.setLanguage)
@@ -40,41 +40,25 @@ export function WelcomePage() {
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
 
-  useEffect(() => {
-    startOrResumeSession()
-  }, [startOrResumeSession])
-
-  useEffect(() => {
-    if (!sessionId) return
-    registerSession(sessionId).catch(() => console.warn('Session registration failed'))
-  }, [sessionId])
-
   const resuming =
     submissionStatus !== 'submitted' &&
     hasSessionProgress({ language, contactPhone, contactRelation, documents, bedPreferencesConfirmed, submissionStatus })
 
   const requiredAdded = REQUIRED_DOCUMENTS.filter((doc) => isDocumentSatisfied(documents[doc.id])).length
 
-  const commitLanguage = () => {
-    if (selected === language) return
-    setLanguage(selected)
-    if (sessionId) syncSessionLanguage(sessionId, selected).catch(() => console.warn('Language sync failed'))
-  }
-
-  const handleContinue = () => {
+  const handleContinue = (startNew = false) => {
     if (!termsAccepted) return
-    commitLanguage()
-    navigate(
-      getResumeTarget({ language: selected, contactPhone, contactRelation, documents, bedPreferencesConfirmed, submissionStatus }),
-    )
-  }
-
-  const handleStartNew = () => {
-    if (!termsAccepted) return
-    resetSession()
-    startOrResumeSession()
-    setLanguage(selected)
-    navigate('/contact')
+    if (!sessionId || startNew) {
+      void save(() => createDraft(selected), (draft) => {
+        useSessionStore.getState().restoreDraft(draft)
+        navigate('/contact')
+      })
+      return
+    }
+    void save(() => syncSessionLanguage(sessionId, selected), () => {
+      setLanguage(selected)
+      navigate(getResumeTarget({ language: selected, contactPhone, contactRelation, documents, bedPreferencesConfirmed, submissionStatus }))
+    })
   }
 
   const keepReady = [
@@ -164,12 +148,13 @@ export function WelcomePage() {
               {t('welcome.termsAgreeAfter') && <> {t('welcome.termsAgreeAfter')}</>}
             </label>
           </div>
-          <PrimaryButton onClick={handleContinue} disabled={!termsAccepted}>
+          {saveFailed && <p role="alert" className="text-center text-error-500">{t('common.saveFailed')}</p>}
+          <PrimaryButton loading={saving} onClick={() => handleContinue()} disabled={!termsAccepted}>
             {resuming ? t('welcome.continueSubmission') : t('welcome.getStarted')}
             <ArrowRight className="size-5" aria-hidden="true" />
           </PrimaryButton>
           {resuming && (
-            <SecondaryButton onClick={handleStartNew} disabled={!termsAccepted}>{t('welcome.startNew')}
+            <SecondaryButton onClick={() => handleContinue(true)} disabled={saving || !termsAccepted}>{t('welcome.startNew')}
             </SecondaryButton>
           )}
         </div>

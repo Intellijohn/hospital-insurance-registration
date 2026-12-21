@@ -4,7 +4,7 @@ import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
 import { serializeSession } from '../lib/serialize.js'
 import { DOCUMENT_TYPE_IDS } from '../lib/constants.js'
-import { encryptAadhaar } from '../lib/encryption.js'
+import { encryptAadhaar, maskAadhaar } from '../lib/encryption.js'
 
 export const documentsRouter = Router({ mergeParams: true })
 
@@ -32,8 +32,21 @@ documentsRouter.put(
     const sessionExists = await prisma.session.findUnique({ where: { id: sessionId }, select: { id: true } })
     if (!sessionExists) throw new HttpError(404, 'session_not_found')
 
+    // Restored drafts contain a display mask. Never overwrite ciphertext with it.
+    const masked = patch.extractedFields?.find(f => f.labelKey === 'fields.aadhaarNumber' && f.value.startsWith('XXXXXXXX'))
+    let original: string | undefined
+    if (masked) {
+      const previous = await prisma.document.findUnique({
+        where: { sessionId_documentType: { sessionId, documentType: documentType as never } },
+        select: { extractedFields: true },
+      })
+      const fields = previous?.extractedFields as Array<{ labelKey: string; value: string }> | null
+      original = fields?.find(f => f.labelKey === 'fields.aadhaarNumber')?.value
+      if (!original || maskAadhaar(original) !== masked.value) throw new HttpError(409, 'invalid_aadhaar_mask')
+    }
     const fieldsToSave = patch.extractedFields?.map(f => {
       if (f.labelKey === 'fields.aadhaarNumber') {
+        if (original && f.value === masked?.value) return { ...f, value: original }
         const clean = f.value.replace(/\s/g, '')
         if (/^[0-9]{12}$/.test(clean)) {
           return { ...f, value: encryptAadhaar(clean) }

@@ -73,6 +73,8 @@ enum SubmissionStatus {
 
 model Session {
   id                     String            @id
+  draftTokenHash         String?
+  draftExpiresAt         DateTime?
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
   language                LanguageCode?

@@ -1,3 +1,4 @@
+import { useDraftSave } from '@/state/useDraftSave'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { ChevronDown, Users } from 'lucide-react'
@@ -16,6 +17,7 @@ import { SignaturePad } from '@/components/common/SignaturePad'
 export function ContactInfoPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { save, saving, saveFailed } = useDraftSave()
   const sessionId = useSessionStore((state) => state.sessionId)
   const language = useSessionStore((state) => state.language)
   const storedPhone = useSessionStore((state) => state.contactPhone)
@@ -38,11 +40,11 @@ export function ContactInfoPage() {
   const handleContinue = () => {
     setTouched(true)
     if (!canContinue || !relation || !signature) return
-    setContactInfo(phone.trim(), relation, signature)
-    if (sessionId) {
-      syncContactInfo(sessionId, phone.trim(), relation, signature).catch(() => console.warn('Contact info sync failed'))
-    }
-    navigate('/documents')
+    if (!sessionId) return
+    void save(() => syncContactInfo(sessionId, phone.trim(), relation, signature), () => {
+      setContactInfo(phone.trim(), relation, signature)
+      navigate('/documents')
+    })
   }
 
   return (
@@ -51,9 +53,12 @@ export function ContactInfoPage() {
       step={1}
       onBack={() => navigate('/welcome')}
       footer={
-        <PrimaryButton onClick={handleContinue} disabled={!canContinue}>
-          {t('contact.continueButton')}
-        </PrimaryButton>
+        <>
+          {saveFailed && <p role="alert" className="text-center text-error-500">{t('common.saveFailed')}</p>}
+          <PrimaryButton loading={saving} onClick={handleContinue} disabled={!canContinue}>
+            {t('contact.continueButton')}
+          </PrimaryButton>
+        </>
       }
     >
       <PageHeader title={t('contact.title')} description={t('contact.subtitle')} />

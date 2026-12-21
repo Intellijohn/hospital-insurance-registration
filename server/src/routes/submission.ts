@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { activeDraft, clearCookie, revoked } from '../lib/draftAccess.js'
 import { Router } from 'express'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
@@ -71,9 +72,9 @@ submissionRouter.post(
     await prisma.$transaction([
       ...pdfMoves.map((move) => prisma.document.update({ where: { id: move.id }, data: { pdfBlobName: move.to } })),
       prisma.session.update({
-        where: { id: sessionId },
+        where: activeDraft(req, sessionId),
         // Sessions created before English became the stored default have no language; they used the app's default.
-        data: { submissionStatus: 'submitted', submissionReferenceId: referenceId, submittedAt, language: session.language ?? 'en' },
+        data: { ...revoked, submissionStatus: 'submitted', submissionReferenceId: referenceId, submittedAt, language: session.language ?? 'en' },
       }),
       prisma.amala.upsert({
         where: { sessionId },
@@ -86,6 +87,7 @@ submissionRouter.post(
       await deletePdf(move.from).catch((error) => console.warn(`[submit] couldn't remove pending PDF ${move.from}:`, error))
     }
 
+    clearCookie(res)
     res.json({ referenceId, submittedAt: submittedAt.toISOString() })
   }),
 )
