@@ -3,6 +3,8 @@
 // Pinned npm build on jsDelivr: versioned npm files are immutable. (docs.opencv.org/4.10.0/opencv.js is a 404,
 // which silently disabled cropping and the edge check.)
 const OPENCV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js'
+// The browser refuses the file if its content ever differs. Update together with the URL and public/_headers.
+const OPENCV_INTEGRITY = 'sha384-XsTfGA62I8LzqS3D7IcgiSOCrJuECWLcg4s1M0AnrkDCcJ8lXX+j+qdg+o6t7KZa'
 const OPENCV_LOAD_TIMEOUT_MS = 25_000
 const DETECT_LONG_SIDE = 800
 const OUTPUT_LONG_SIDE = 2000
@@ -63,6 +65,8 @@ function loadOpenCv(): Promise<OpenCv> {
       }
       const script = document.createElement('script')
       script.src = OPENCV_URL
+      script.integrity = OPENCV_INTEGRITY
+      script.crossOrigin = 'anonymous'
       script.async = true
       script.onload = onScriptLoaded
       script.onerror = () => reject(new Error('OpenCV failed to load'))
