@@ -61,6 +61,14 @@ export async function requireDraft(req: Request, _res: Response, next: NextFunct
   next()
 }
 
+/** For routes without a session ID in the URL: the cookie itself must belong to an active draft. */
+export async function requireCookieDraft(req: Request, _res: Response, next: NextFunction) {
+  const draft = readDraft(req)
+  if (!draft) throw new HttpError(401, 'draft_expired')
+  await checkDraft(req, draft.where.id)
+  next()
+}
+
 // Only explicit user activity and recovery extend the deadline. An expired token
 // cannot be revived by a delayed request or by other writes to the session.
 export async function renewDraft(req: Request, res: Response, id: string) {

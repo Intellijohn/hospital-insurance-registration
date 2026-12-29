@@ -2,9 +2,8 @@ import express from 'express'
 import { pathToFileURL } from 'node:url'
 import cors from 'cors'
 import helmet from 'helmet'
-import rateLimit from 'express-rate-limit'
 import { recoverDraft, sessionsRouter } from './routes/sessions.js'
-import { requireDraft, requireIntakeClient } from './lib/draftAccess.js'
+import { requireCookieDraft, requireDraft, requireIntakeClient } from './lib/draftAccess.js'
 import { documentsRouter } from './routes/documents.js'
 import { documentPdfsRouter } from './routes/documentPdfs.js'
 import { bedPreferencesRouter } from './routes/bedPreferences.js'
@@ -16,6 +15,7 @@ import { errorMiddleware } from './lib/errors.js'
 import { assertEncryptionConfigured } from './lib/encryption.js'
 import { isStaffAuthConfigured } from './lib/staffAuth.js'
 import { requireValidSessionId } from './lib/sessionId.js'
+import { perAddress, perRegistration } from './lib/rateLimits.js'
 
 try {
   assertEncryptionConfigured()
@@ -39,8 +39,8 @@ if (ALLOWED_ORIGIN.includes('*')) {
 
 export const app = express()
 app.disable('x-powered-by')
-// Number of proxies in front of the API (Caddy in production, the Vite proxy in development); needed so rate limits
-// count each visitor and not the proxy.
+// Proxies directly in front of the API that set X-Forwarded-For: Caddy, the Vite proxy or Azure's ingress, so 1.
+// Don't count the Cloudflare Worker: it reports the visitor's address separately (see lib/rateLimits.ts).
 app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1))
 app.use(helmet())
 app.use(cors({ origin: ALLOWED_ORIGIN.filter((origin) => origin !== '*'), credentials: process.env.NODE_ENV !== 'production' }))
@@ -51,26 +51,15 @@ app.use('/api', (_req, res, next) => {
   next()
 })
 
-/** Per-visitor request cap, to slow down abuse, guessing and runaway cloud costs (OCR and storage are paid per call). */
-const limit = (perMinute: number) =>
-  rateLimit({
-    windowMs: 60_000,
-    limit: perMinute,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    message: { error: 'too_many_requests' },
-  })
-app.use('/api', limit(300))
-app.use('/api/ocr', limit(30))
-app.use('/api/amala', limit(30))
-app.post('/api/sessions', limit(20))
-app.put('/api/sessions/:sessionId/documents/:documentType/pdf', limit(20))
-app.post('/api/sessions/:sessionId/submit', limit(10))
-app.post('/api/sessions/:sessionId/eligibility', limit(10))
+// Requests per minute. See lib/rateLimits.ts for why patients are not limited by address alone.
+app.use('/api', perAddress(3000))
+app.use('/api/amala', perAddress(30))
+app.post('/api/sessions', perAddress(120))
 
 app.use(['/api/sessions', '/api/ocr', '/api/draft'], requireIntakeClient)
 // Card photos are far bigger than the 1mb default, so the OCR route gets its own parser, mounted first.
-app.use('/api/ocr', express.json({ limit: '12mb' }), ocrRouter)
+// The cookie is checked before the photo is read, so strangers can't make the API parse 12mb bodies.
+app.use('/api/ocr', requireCookieDraft, perRegistration(15), perAddress(300), express.json({ limit: '12mb' }), ocrRouter)
 app.use(express.json({ limit: '1mb' }))
 
 app.get('/health', (_req, res) => {
@@ -81,7 +70,11 @@ app.get('/api/health', (_req, res) => {
 })
 
 app.post('/api/draft', recoverDraft)
-app.use('/api/sessions/:sessionId', requireValidSessionId, requireDraft)
+app.use('/api/sessions/:sessionId', requireValidSessionId, requireDraft, perRegistration(300))
+app.put('/api/sessions/:sessionId/documents/:documentType/pdf', perRegistration(20), perAddress(300))
+app.post('/api/sessions/:sessionId/submit', perRegistration(10))
+// Each check signs in to the MEDISEP portal, and unlimited checks would let someone guess valid IDs.
+app.post('/api/sessions/:sessionId/eligibility', perRegistration(5), perAddress(40))
 app.use('/api/sessions', sessionsRouter)
 // Mounted before the documents router: its own raw parser takes PDFs up to 100MB.
 app.use('/api/sessions/:sessionId/documents/:documentType/pdf', documentPdfsRouter)

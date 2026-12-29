@@ -14,7 +14,11 @@ export default {
     const cookie = request.headers.get('Cookie')?.split(/;\s*/).find(part => part.startsWith('__Host-intake='))
     if (cookie) headers.set('Cookie', cookie)
     const client = request.headers.get('CF-Connecting-IP')
-    if (client) headers.set('X-Forwarded-For', client)
+    // The API counts visitors by this address, and believes it only with the secret (`wrangler secret put PROXY_SECRET`).
+    if (client && env.PROXY_SECRET) {
+      headers.set('X-Intake-Client-IP', client)
+      headers.set('X-Intake-Proxy-Secret', env.PROXY_SECRET)
+    }
 
     return fetch(apiOrigin + url.pathname + url.search, {
       method: request.method,
