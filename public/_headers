@@ -1,0 +1,11 @@
+# Security headers Cloudflare adds to every page and file (the API sets its own). Keep in step with the Caddyfile;
+# tests/securityHeaders.test.mjs checks that, and that the library versions below match the installed ones.
+# 'unsafe-eval' is needed by OpenCV, which builds functions at run time. Without it card detection stops working.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js https://cdn.jsdelivr.net/npm/tesseract.js@v6.0.1/dist/worker.min.js https://cdn.jsdelivr.net/npm/tesseract.js-core@v6.0.0/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net/npm/@tesseract.js-data/ data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
