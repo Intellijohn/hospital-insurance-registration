@@ -13,8 +13,8 @@ export const normalizeMedisepId = (medisepId: string) => medisepId.replace(/\s+/
 /** Looks one MEDISEP ID up in an eligibility source (insurer/TPA API, beneficiary table, …). */
 export type EligibilityProvider = (medisepId: string) => Promise<Exclude<EligibilityStatus, 'unavailable'>>
 
-// The Azure automation drives the MEDISEP portal and took about 65 s in testing, plus up to ~20 s to wake from idle.
-const ELIGIBILITY_TIMEOUT_MS = 90_000
+// Allow a cold start and the portal's login retry, leaving 30 s before Azure's 240 s ingress limit.
+const ELIGIBILITY_TIMEOUT_MS = 210_000
 const ANSWERS = new Set<string>(['eligible', 'not_eligible', 'not_found'])
 
 /**
