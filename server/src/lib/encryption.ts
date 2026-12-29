@@ -18,6 +18,9 @@ import crypto from 'node:crypto'
 
 const CURRENT_PREFIX = 'v2'
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
+// The exact shape of an encrypted 12-digit number in each stored format.
+const CURRENT_FORMAT = /^v2:[A-Za-z0-9_-]{1,32}:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]{24}$/i
+const LEGACY_FORMAT = /^[0-9a-f]{32}:[0-9a-f]{32}$/i
 
 interface Keyring {
   activeId: string
@@ -78,6 +81,11 @@ export function encryptAadhaar(aadhaarNumber: string): string {
   const cipher = crypto.createCipheriv('aes-256-gcm', keys.get(activeId)!, iv)
   const encrypted = Buffer.concat([cipher.update(aadhaarNumber, 'utf8'), cipher.final()])
   return [CURRENT_PREFIX, activeId, iv.toString('hex'), cipher.getAuthTag().toString('hex'), encrypted.toString('hex')].join(':')
+}
+
+/** Whether a stored value is one of our encrypted ones, rather than text a card reader or a patient put there. */
+export function isEncryptedAadhaar(value: string): boolean {
+  return CURRENT_FORMAT.test(value) || LEGACY_FORMAT.test(value)
 }
 
 /** The id of the key a stored value was encrypted with, or null for legacy values that don't record one. */

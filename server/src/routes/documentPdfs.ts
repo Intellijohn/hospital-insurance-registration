@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
-import express, { Router } from 'express'
+import { pipeline } from 'node:stream/promises'
+import { Router } from 'express'
 import { prisma } from '../prismaClient.js'
 import { asyncHandler, HttpError } from '../lib/errors.js'
-import { PDF_DOCUMENT_TYPE_IDS, MAX_DOCUMENT_PDF_BYTES } from '../lib/constants.js'
-import { downloadPdf, PENDING_PDF_PREFIX, uploadPdf } from '../lib/blobStorage.js'
+import { PDF_DOCUMENT_TYPE_IDS } from '../lib/constants.js'
+import { openPdf, PENDING_PDF_PREFIX, uploadPdf } from '../lib/blobStorage.js'
+import { pdfBody } from '../lib/bodyLimits.js'
 
 export const documentPdfsRouter = Router({ mergeParams: true })
 
@@ -24,12 +26,14 @@ documentPdfsRouter.get(
       where: { sessionId_documentType: { sessionId, documentType: documentType as never } },
       select: { pdfBlobName: true },
     })
-    const pdf = document?.pdfBlobName ? await downloadPdf(document.pdfBlobName) : null
+    const pdf = document?.pdfBlobName ? await openPdf(document.pdfBlobName) : null
     if (!pdf) throw new HttpError(404, 'pdf_not_found')
 
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Cache-Control', 'no-store')
-    res.send(pdf)
+    if (pdf.byteSize !== undefined) res.setHeader('Content-Length', pdf.byteSize)
+    // Passed on piece by piece, so a slow or repeated download doesn't hold whole PDFs in memory.
+    await pipeline(pdf.content, res)
   }),
 )
 
@@ -38,7 +42,7 @@ documentPdfsRouter.get(
 // replaces the pending file, so each session keeps one PDF per document type.
 documentPdfsRouter.put(
   '/',
-  express.raw({ type: 'application/pdf', limit: MAX_DOCUMENT_PDF_BYTES }),
+  pdfBody,
   asyncHandler(async (req, res) => {
     const { sessionId, documentType } = req.params as { sessionId: string; documentType: string }
     if (!PDF_DOCUMENT_TYPE_IDS.includes(documentType as (typeof PDF_DOCUMENT_TYPE_IDS)[number])) {

@@ -13,9 +13,10 @@ import { ocrRouter } from './routes/ocr.js'
 import { amalaRouter } from './routes/amala.js'
 import { errorMiddleware } from './lib/errors.js'
 import { assertEncryptionConfigured } from './lib/encryption.js'
-import { isStaffAuthConfigured } from './lib/staffAuth.js'
+import { isStaffAuthConfigured, requireStaff } from './lib/staffAuth.js'
 import { requireValidSessionId } from './lib/sessionId.js'
 import { perAddress, perRegistration } from './lib/rateLimits.js'
+import { detailsBody, photoBody, startBody } from './lib/bodyLimits.js'
 
 try {
   assertEncryptionConfigured()
@@ -54,13 +55,12 @@ app.use('/api', (_req, res, next) => {
 // Requests per minute. See lib/rateLimits.ts for why patients are not limited by address alone.
 app.use('/api', perAddress(3000))
 app.use('/api/amala', perAddress(30))
-app.post('/api/sessions', perAddress(120))
 
 app.use(['/api/sessions', '/api/ocr', '/api/draft'], requireIntakeClient)
-// Card photos are far bigger than the 1mb default, so the OCR route gets its own parser, mounted first.
-// The cookie is checked before the photo is read, so strangers can't make the API parse 12mb bodies.
-app.use('/api/ocr', requireCookieDraft, perRegistration(15), perAddress(300), express.json({ limit: '12mb' }), ocrRouter)
-app.use(express.json({ limit: '1mb' }))
+// Each route reads its body only after its access check, so strangers can't make the API hold large bodies in memory.
+// See lib/bodyLimits.ts for the memory ceilings.
+app.use('/api/ocr', requireCookieDraft, perRegistration(15), perAddress(300), photoBody, ocrRouter)
+app.post('/api/sessions', perAddress(120), startBody)
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' })
@@ -70,19 +70,19 @@ app.get('/api/health', (_req, res) => {
 })
 
 app.post('/api/draft', recoverDraft)
-app.use('/api/sessions/:sessionId', requireValidSessionId, requireDraft, perRegistration(300))
+app.use('/api/sessions/:sessionId', requireValidSessionId, requireDraft, perRegistration(300), detailsBody)
 app.put('/api/sessions/:sessionId/documents/:documentType/pdf', perRegistration(20), perAddress(300))
 app.post('/api/sessions/:sessionId/submit', perRegistration(10))
 // Each check signs in to the MEDISEP portal, and unlimited checks would let someone guess valid IDs.
 app.post('/api/sessions/:sessionId/eligibility', perRegistration(5), perAddress(40))
 app.use('/api/sessions', sessionsRouter)
-// Mounted before the documents router: its own raw parser takes PDFs up to 100MB.
+// Mounted before the documents router: its own parser takes PDFs up to 25MB.
 app.use('/api/sessions/:sessionId/documents/:documentType/pdf', documentPdfsRouter)
 app.use('/api/sessions/:sessionId/documents', documentsRouter)
 app.use('/api/sessions/:sessionId/bed-preferences', bedPreferencesRouter)
 app.use('/api/sessions/:sessionId/submit', submissionRouter)
 app.use('/api/sessions/:sessionId/eligibility', eligibilityRouter)
-app.use('/api/amala', amalaRouter)
+app.use('/api/amala', requireStaff, detailsBody, amalaRouter)
 
 app.use(errorMiddleware)
 

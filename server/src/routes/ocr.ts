@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { checkDraft } from '../lib/draftAccess.js'
-import { asyncHandler, HttpError } from '../lib/errors.js'
+import { asyncHandler, describeError, HttpError } from '../lib/errors.js'
 import { SESSION_ID_PATTERN } from '../lib/sessionId.js'
 
 export const ocrRouter = Router()
@@ -111,7 +111,7 @@ ocrRouter.post(
     try {
       result = await analyze(image.replace(/^data:[^,]*,/, ''))
     } catch (error) {
-      console.error(`[ocr] Azure request failed after ${Date.now() - startedAt}ms:`, error)
+      console.error(`[ocr] Azure request failed after ${Date.now() - startedAt}ms:`, describeError(error))
       throw error
     }
 

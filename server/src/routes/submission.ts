@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { activeDraft, clearCookie, revoked } from '../lib/draftAccess.js'
 import { Router } from 'express'
 import { prisma } from '../prismaClient.js'
-import { asyncHandler, HttpError } from '../lib/errors.js'
+import { asyncHandler, describeError, HttpError } from '../lib/errors.js'
 import { REQUIRED_DOCUMENT_TYPE_IDS, SATISFIED_DOCUMENT_STATUSES } from '../lib/constants.js'
 import { amalaDataFromSession } from '../lib/amalaFromSession.js'
 import { copyPdf, deletePdf, PENDING_PDF_PREFIX } from '../lib/blobStorage.js'
@@ -21,6 +21,17 @@ export function patientFolder(medisepId: string | null, patientName: string | nu
 }
 
 export const submissionRouter = Router({ mergeParams: true })
+
+// Submitting copies the patient's PDFs. Repeats sent while that runs would only copy them again, into files no
+// record points to, so each registration submits one at a time.
+const submitting = new Set<string>()
+submissionRouter.post('/', (req, res, next) => {
+  const { sessionId } = req.params as { sessionId: string }
+  if (submitting.has(sessionId)) throw new HttpError(409, 'submission_in_progress')
+  submitting.add(sessionId)
+  res.once('close', () => submitting.delete(sessionId))
+  next()
+})
 
 submissionRouter.post(
   '/',
@@ -84,7 +95,7 @@ submissionRouter.post(
     ])
 
     for (const move of pdfMoves) {
-      await deletePdf(move.from).catch((error) => console.warn(`[submit] couldn't remove pending PDF ${move.from}:`, error))
+      await deletePdf(move.from).catch((error) => console.warn(`[submit] couldn't remove pending PDF ${move.from}:`, describeError(error)))
     }
 
     clearCookie(res)

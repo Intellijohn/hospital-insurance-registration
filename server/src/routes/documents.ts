@@ -47,11 +47,13 @@ documentsRouter.put(
     const fieldsToSave = patch.extractedFields?.map(f => {
       if (f.labelKey === 'fields.aadhaarNumber') {
         if (original && f.value === masked?.value) return { ...f, value: original }
-        const clean = f.value.replace(/\s/g, '')
+        const clean = f.value.replace(/[\s:.-]/g, '')
         if (/^[0-9]{12}$/.test(clean)) {
           return { ...f, value: encryptAadhaar(clean) }
         }
-        return f // Keep unencrypted if it's a bad OCR read, so user can correct it
+        // Keep unencrypted if it's a bad OCR read, so user can correct it. Without colons, which only our own
+        // encrypted values contain, so it can never be mistaken for one.
+        return { ...f, value: f.value.replaceAll(':', '') }
       }
       return f
     })
