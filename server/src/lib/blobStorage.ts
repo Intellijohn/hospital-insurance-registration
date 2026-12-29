@@ -26,16 +26,18 @@ export async function uploadPdf(blobName: string, pdf: Buffer): Promise<{ contai
   return { container: target.containerName, blobName }
 }
 
-/** Copies a stored PDF to a new name (PDFs are capped at 100MB, so it simply passes through memory). */
+/** Copies a stored PDF to a new name (PDFs are capped at 25MB, so it simply passes through memory). */
 export async function copyPdf(fromBlobName: string, toBlobName: string): Promise<void> {
   const pdf = await getContainer().getBlockBlobClient(fromBlobName).downloadToBuffer()
   await uploadPdf(toBlobName, pdf)
 }
 
-/** Reads a stored PDF back, or null when there is no such blob. */
-export async function downloadPdf(blobName: string): Promise<Buffer | null> {
+/** Opens a stored PDF for reading, or null when there is no such blob. */
+export async function openPdf(blobName: string): Promise<{ content: NodeJS.ReadableStream; byteSize?: number } | null> {
   try {
-    return await getContainer().getBlockBlobClient(blobName).downloadToBuffer()
+    const response = await getContainer().getBlockBlobClient(blobName).download()
+    if (!response.readableStreamBody) throw new Error('storage returned no content')
+    return { content: response.readableStreamBody, byteSize: response.contentLength }
   } catch (error) {
     if ((error as { statusCode?: number }).statusCode === 404) return null
     throw error

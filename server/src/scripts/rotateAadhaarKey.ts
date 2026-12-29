@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../prismaClient.js'
-import { activeKeyId, decryptAadhaarStrict, encryptAadhaar, encryptedKeyId } from '../lib/encryption.js'
+import { activeKeyId, decryptAadhaarStrict, encryptAadhaar, encryptedKeyId, isEncryptedAadhaar } from '../lib/encryption.js'
 
 const AADHAAR_FIELD = 'fields.aadhaarNumber'
 
@@ -35,14 +35,10 @@ interface Stats {
 const newStats = (): Stats => ({ total: 0, current: 0, toRotate: 0, notEncrypted: 0, failed: 0, bySourceKey: {} })
 const fingerprint = (plain: string) => createHash('sha256').update(plain).digest('hex')
 
-function isEncrypted(value: string): boolean {
-  return value.includes(':')
-}
-
 /** Re-encrypts one stored value, or returns null when it's already on the active key or isn't encrypted. */
 function rotateValue(value: string, stats: Stats, where: string): { next: string; check: string } | null {
   stats.total++
-  if (!isEncrypted(value)) {
+  if (!isEncryptedAadhaar(value)) {
     stats.notEncrypted++
     return null
   }

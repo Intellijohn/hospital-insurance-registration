@@ -61,7 +61,7 @@ preauth-documents/
     └── <reference>-insurance-card.pdf
 ```
 
-- Uploads are checked server-side: real PDF, at most 100 MB, only Aadhaar and insurance card, and
+- Uploads are checked server-side: real PDF, at most 25 MB, only Aadhaar and insurance card, and
   not after the session is submitted.
 - Submit copies the pending PDFs into the patient's folder before it records the submission, then
   deletes the pending copies. Blob name, size and SHA-256 are kept on `amala.intake_documents`.
@@ -112,6 +112,11 @@ not each address. Limits are per minute and set in `server/src/index.ts`:
 
 Over the limit the API answers 429. Counts are kept in memory, so each running copy of the API counts separately
 and a restart clears them.
+
+The API also caps how much memory request bodies may use at once (`server/src/lib/bodyLimits.ts`): 200 MB for photos and
+PDFs, of which one IP address can use 150 MB, and 50 MB for everything else. These figures include working copies, so a
+25 MB PDF counts as 50 MB. Over the cap the API answers 503 and the app offers "try again". Uploads that send nothing for
+15 seconds are dropped. The API therefore needs at least 0.5 GB of memory.
 
 Behind the Cloudflare Worker, set the same `PROXY_SECRET` (32+ characters) in both places. Without it the API can't
 tell visitors' addresses apart and people share the per-address limits:

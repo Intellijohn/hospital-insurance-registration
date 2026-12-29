@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client'
-import { encryptAadhaar } from './encryption.js'
+import { encryptAadhaar, isEncryptedAadhaar } from './encryption.js'
 
 interface ExtractedField {
   labelKey: string
@@ -37,6 +37,13 @@ export function parseDateOfBirth(value: string | undefined): { dateOfBirth?: Dat
   return valid ? { dateOfBirth: date, yearOfBirth: year } : {}
 }
 
+/** The Aadhaar number as it may be kept on the record: encrypted, or null when it isn't a 12-digit number. */
+function aadhaarForRecord(value: string | undefined): string | null {
+  const compact = value?.replace(/\s/g, '') ?? ''
+  if (isEncryptedAadhaar(compact)) return compact
+  return /^[0-9]{12}$/.test(compact) ? encryptAadhaar(compact) : null
+}
+
 export interface DocumentWithFields {
   documentType: string
   extractedFields: Prisma.JsonValue | null
@@ -55,14 +62,13 @@ export function amalaDataFromSession(documents: DocumentWithFields[]) {
   const insuranceFields = parseFields(insuranceDoc?.extractedFields ?? null)
   const policyFields = parseFields(policyDoc?.extractedFields ?? null)
 
-  const digits = fieldValue(aadhaarFields, 'fields.aadhaarNumber')?.replace(/\s/g, '')
   const memberId = fieldValue(insuranceFields, 'fields.memberId') ?? fieldValue(policyFields, 'fields.policyNumber') ?? null
   const medisepId = fieldValue(insuranceFields, 'fields.medisepId') ?? fieldValue(policyFields, 'fields.medisepId') ?? null
 
   return {
     patientName: fieldValue(aadhaarFields, 'fields.aadhaarName') ?? null,
     address: fieldValue(aadhaarFields, 'fields.address') ?? null,
-    aadhaarNumber: digits ? (digits.includes(':') ? digits : (/^[0-9]{12}$/.test(digits) ? encryptAadhaar(digits) : null)) : null,
+    aadhaarNumber: aadhaarForRecord(fieldValue(aadhaarFields, 'fields.aadhaarNumber')),
     policyId: memberId,
     medisepId: medisepId,
     dateOfBirth: null as Date | null,
