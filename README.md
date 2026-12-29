@@ -95,6 +95,31 @@ localhost. Plain HTTP on a phone's LAN address cannot set the secure cookie.
 - Run `npm test` from `server/` for HTTP tests with a simulated database. From the repo root
   run `node --test tests/sessionPrivacy.test.mjs` for browser timer tests.
 
+## Rate limits
+
+Everyone on the hospital Wi-Fi shares one public IP address, so the strict limits count each registration,
+not each address. Limits are per minute and set in `server/src/index.ts`:
+
+| Action | Per registration | Per IP address |
+| --- | --- | --- |
+| Any request | 300 (own session) | 3000 |
+| Start a registration | – | 120 |
+| Read a photo (OCR) | 15 | 300 |
+| Upload a PDF | 20 | 300 |
+| Check eligibility | 5 | 40 |
+| Submit | 10 | – |
+| Staff API | – | 30 |
+
+Over the limit the API answers 429. Counts are kept in memory, so each running copy of the API counts separately
+and a restart clears them.
+
+Behind the Cloudflare Worker, set the same `PROXY_SECRET` (32+ characters) in both places. Without it the API can't
+tell visitors' addresses apart and people share the per-address limits:
+
+1. Add `PROXY_SECRET` to the API container's environment as a secret, and leave `TRUST_PROXY_HOPS` unset (or `1`).
+2. Run `npx wrangler secret put PROXY_SECRET` and enter the same value.
+3. Deploy the API, then the Worker.
+
 ## Aadhaar encryption key
 
 Aadhaar numbers (in `amala.intake.aadhaarNumber` and the `fields.aadhaarNumber` entry of
